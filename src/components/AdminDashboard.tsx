@@ -221,6 +221,15 @@ export default function AdminDashboard() {
               ChallengeHoste (192.168.200.15)
             </span>
           </div>
+          {nodes.some((n) => n.telemetryLive === false) && (
+            <div className="mb-3 border border-cyber-yellow/50 bg-cyber-yellow/10 rounded px-3 py-2 font-mono text-xs text-cyber-yellow">
+              ⚠ Telemetria live e Proxmox nuk po merret nga Container 119 (ChallengeHoste). Kontrollo kredencialet / rrjetin në{' '}
+              <span className="font-bold">/root/challenge-host/.env</span>:{' '}
+              <span className="text-gray-200">
+                {nodes.find((n) => n.telemetryError)?.telemetryError || 'Proxmox API unreachable'}
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {nodes.map((node) => {
               const isOnline = node.status === 'online';

@@ -101,6 +101,9 @@ function ChallengeFormFields({
   };
 
   const selectedNodeTelemetry = liveNodes.find((n) => n.id === formData.proxmoxNode);
+  const selectedTemplateObj = liveTemplates.find(
+    (t) => Number(t.vmid) === Number(formData.templateId)
+  );
 
   return (
     <div className="space-y-4 font-mono text-xs">
@@ -333,12 +336,21 @@ function ChallengeFormFields({
                     )}
                   {selectableTemplates.map((tpl) => (
                     <option key={`${tpl.node}-${tpl.vmid}`} value={tpl.vmid}>
+                      {tpl.isTemplate ? '★ TEMPLATE | ' : tpl.status === 'running' ? '● RUNNING | ' : '○ '}
                       ID: {tpl.vmid} — {tpl.name} [{tpl.type === 'PROXMOX_CT' ? 'LXC' : 'VM'}] |{' '}
                       {tpl.maxcpu} Cores · {tpl.maxmemMB} MB · {tpl.maxdiskGB} GB (nyja: {tpl.node})
                     </option>
                   ))}
                 </select>
               )}
+              {selectedTemplateObj &&
+                !selectedTemplateObj.isTemplate &&
+                selectedTemplateObj.status === 'running' &&
+                formData.runtimeType === 'PROXMOX_CT' && (
+                  <span className="text-[10px] text-cyber-yellow mt-1 block">
+                    ⚠ Kujdes: CT {selectedTemplateObj.vmid} ({selectedTemplateObj.name}) është duke punuar (running) dhe jo Template. Për klonim automatik rekomandohet një Template (p.sh. CT 101) ose ndaloje CT-në në Proxmox.
+                  </span>
+                )}
               <span className="text-[10px] text-gray-500 mt-1 block">
                 ✓ Kur zgjidhet AUTO ose nyje tjetër, ChallengeHoste klonon Template ID {formData.templateId} nga nyja burimore ({formData.templateNode || 'auto'}) drejt nyjes optimale të përdoruesit.
               </span>

@@ -156,6 +156,8 @@ export interface ProxmoxNode {
   healthScore?: number;
   isRecommended?: boolean;
   reason?: string;
+  telemetryLive?: boolean;
+  telemetryError?: string | null;
 }
 
 export interface PlacementRecommendation {
