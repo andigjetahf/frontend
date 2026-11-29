@@ -325,6 +325,12 @@ function ChallengeFormFields({
                   onChange={(e) => applyTemplateSelection(parseInt(e.target.value, 10) || 101)}
                   className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
                 >
+                  {formData.templateId > 0 &&
+                    !selectableTemplates.some((t) => Number(t.vmid) === Number(formData.templateId)) && (
+                      <option value={formData.templateId}>
+                        ID: {formData.templateId} (Konfiguruar manualisht — {formData.templateNode || 'auto'})
+                      </option>
+                    )}
                   {selectableTemplates.map((tpl) => (
                     <option key={`${tpl.node}-${tpl.vmid}`} value={tpl.vmid}>
                       ID: {tpl.vmid} — {tpl.name} [{tpl.type === 'PROXMOX_CT' ? 'LXC' : 'VM'}] |{' '}
