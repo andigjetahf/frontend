@@ -1,12 +1,23 @@
 import axios from 'axios';
-import type { User, Challenge, Instance, AdminOverview, ScoreboardEntry, AdminUser, AdminChallenge, UserRole } from '@/types';
+import type {
+  User,
+  Challenge,
+  Instance,
+  AdminOverview,
+  ScoreboardEntry,
+  AdminUser,
+  AdminChallenge,
+  UserRole,
+  ProxmoxNode,
+  PlacementRecommendation,
+} from '@/types';
 
 export const backendApi = axios.create({
   baseURL: process.env.NEXT_PUBLIC_BACKEND_URL || 'http://192.168.200.13:5000',
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 20000,
 });
 
 // Attach JWT from localStorage to every request
@@ -41,6 +52,15 @@ export async function getChallenges(): Promise<Challenge[]> {
   return [];
 }
 
+export async function getPlacementRecommendation(): Promise<PlacementRecommendation | null> {
+  try {
+    const response = await backendApi.get<PlacementRecommendation>('/api/instances/placement');
+    return response.data;
+  } catch {
+    return null;
+  }
+}
+
 export async function getMyInstance(): Promise<Instance | null> {
   try {
     const response = await backendApi.get<any>('/api/instances/me');
@@ -59,12 +79,17 @@ export async function getMyInstance(): Promise<Instance | null> {
 }
 
 export async function startInstance(challengeId: string): Promise<Instance> {
-  const response = await backendApi.post<any>('/api/instances/start', { challengeId });
+  // Proxmox cloning + start + DHCP IP discovery can take 15-60s
+  const response = await backendApi.post<any>(
+    '/api/instances/start',
+    { challengeId },
+    { timeout: 120000 }
+  );
   return response.data?.instance ?? response.data;
 }
 
 export async function stopInstance(): Promise<void> {
-  await backendApi.post('/api/instances/stop');
+  await backendApi.post('/api/instances/stop', {}, { timeout: 60000 });
 }
 
 export async function extendInstance(): Promise<Instance> {
@@ -93,7 +118,7 @@ export async function getAllInstances(): Promise<Instance[]> {
 }
 
 export async function killInstance(id: string): Promise<void> {
-  await backendApi.delete(`/api/admin/instances/${id}`);
+  await backendApi.delete(`/api/admin/instances/${id}`, { timeout: 60000 });
 }
 
 export async function getScoreboard(): Promise<ScoreboardEntry[]> {
@@ -125,6 +150,7 @@ export async function createAdminUser(data: {
   email: string;
   displayName: string;
   role: UserRole;
+  preferredNode?: string;
 }): Promise<AdminUser> {
   const response = await backendApi.post<any>('/api/admin/users', data);
   return response.data?.user ?? response.data;
@@ -137,14 +163,20 @@ export async function updateAdminUser(
     email?: string;
     displayName?: string;
     role?: UserRole;
+    preferredNode?: string;
   }
 ): Promise<AdminUser> {
   const response = await backendApi.put<any>(`/api/admin/users/${id}`, data);
   return response.data?.user ?? response.data;
 }
 
+export async function rebalanceAdminUsers(): Promise<{ updatedCount: number }> {
+  const response = await backendApi.post<any>('/api/admin/users/rebalance');
+  return { updatedCount: response.data?.updatedCount ?? 0 };
+}
+
 export async function deleteAdminUser(id: string): Promise<void> {
-  await backendApi.delete(`/api/admin/users/${id}`);
+  await backendApi.delete(`/api/admin/users/${id}`, { timeout: 60000 });
 }
 
 export async function getAdminChallenges(): Promise<AdminChallenge[]> {
@@ -159,16 +191,19 @@ export async function createAdminChallenge(data: Partial<AdminChallenge>): Promi
   return response.data?.challenge ?? response.data;
 }
 
-export async function updateAdminChallenge(id: string, data: Partial<AdminChallenge>): Promise<AdminChallenge> {
+export async function updateAdminChallenge(
+  id: string,
+  data: Partial<AdminChallenge>
+): Promise<AdminChallenge> {
   const response = await backendApi.put<any>(`/api/admin/challenges/${id}`, data);
   return response.data?.challenge ?? response.data;
 }
 
 export async function deleteAdminChallenge(id: string): Promise<void> {
-  await backendApi.delete(`/api/admin/challenges/${id}`);
+  await backendApi.delete(`/api/admin/challenges/${id}`, { timeout: 60000 });
 }
 
-export async function getProxmoxNodes(): Promise<{ id: string; name: string; status: string }[]> {
+export async function getProxmoxNodes(): Promise<ProxmoxNode[]> {
   try {
     const response = await backendApi.get<any>('/api/admin/proxmox/nodes');
     if (Array.isArray(response.data)) return response.data;

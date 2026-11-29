@@ -5,6 +5,8 @@ import type { AdminUser, UserRole } from '@/types';
 import {
   getAdminUsers,
   createAdminUser,
+  updateAdminUser,
+  rebalanceAdminUsers,
   deleteAdminUser,
 } from '@/lib/backendApi';
 import clsx from 'clsx';
@@ -15,9 +17,6 @@ interface UserManagementModalProps {
   onUserCountChanged?: () => void;
 }
 
-/**
- * Standardi Shqiptar i formatimit te dates: DD/MM/YYYY HH:mm
- */
 function formatAlbanianDate(dateStr: string): string {
   if (!dateStr) return '—';
   const d = new Date(dateStr);
@@ -41,18 +40,18 @@ export default function UserManagementModal({
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'USER'>('ALL');
 
-  // Sub-states
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [rebalancing, setRebalancing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Form states for creating a new user
   const [formData, setFormData] = useState({
     username: '',
     displayName: '',
     email: '',
     role: 'USER' as UserRole,
+    preferredNode: 'AUTO',
   });
 
   const fetchUsers = useCallback(async () => {
@@ -74,7 +73,6 @@ export default function UserManagementModal({
     }
   }, [isOpen, fetchUsers]);
 
-  // Filtered users
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
@@ -83,7 +81,8 @@ export default function UserManagementModal({
         !search ||
         u.username.toLowerCase().includes(q) ||
         u.displayName.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q);
+        u.email.toLowerCase().includes(q) ||
+        (u.assignedNode && u.assignedNode.toLowerCase().includes(q));
       return matchesRole && matchesSearch;
     });
   }, [users, roleFilter, search]);
@@ -94,6 +93,7 @@ export default function UserManagementModal({
       displayName: '',
       email: '',
       role: 'USER',
+      preferredNode: 'AUTO',
     });
     setFormError(null);
     setIsAddOpen(true);
@@ -116,6 +116,28 @@ export default function UserManagementModal({
       setFormError(err?.response?.data?.error || 'Dështoi krijimi i përdoruesit.');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleChangePreferredNode = async (userId: string, nextNode: string) => {
+    try {
+      await updateAdminUser(userId, { preferredNode: nextNode });
+      await fetchUsers();
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Dështoi përditësimi i nyjes Proxmox për përdoruesin.');
+    }
+  };
+
+  const handleRebalanceAll = async () => {
+    setRebalancing(true);
+    setError(null);
+    try {
+      await rebalanceAdminUsers();
+      await fetchUsers();
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Dështoi rillogaritja e nyjeve Proxmox.');
+    } finally {
+      setRebalancing(false);
     }
   };
 
@@ -147,10 +169,10 @@ export default function UserManagementModal({
             </span>
             <div>
               <h2 className="font-mono text-lg font-bold text-gray-100 flex items-center gap-2">
-                ▶ Drejtoriumi i Përdoruesve
+                ▶ Drejtoriumi i Përdoruesve & Parapërcaktimi Proxmox
               </h2>
               <p className="font-mono text-xs text-gray-400">
-                Lista e plotë e përdoruesve, pikët, instancat dhe të dhënat e llogarive
+                Core-Backend parapërcakton nyjen optimale (pms1 / pms2 / pms3) për çdo përdorues
               </p>
             </div>
           </div>
@@ -167,7 +189,7 @@ export default function UserManagementModal({
           <div className="flex items-center gap-3 w-full md:w-auto flex-1">
             <input
               type="text"
-              placeholder="Filtro sipas username, emrit, ose email-it..."
+              placeholder="Filtro sipas username, emrit, email ose nyjes..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="bg-dark-card border border-dark-border rounded px-3 py-2 font-mono text-xs text-gray-200 placeholder-gray-500 w-full max-w-md focus:outline-none focus:border-cyber-cyan transition-colors"
@@ -191,7 +213,14 @@ export default function UserManagementModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
+            <button
+              onClick={handleRebalanceAll}
+              disabled={rebalancing}
+              className="font-mono text-xs text-cyber-cyan hover:bg-cyber-cyan hover:text-dark-bg transition-colors px-3 py-2 rounded border border-cyber-cyan/40 uppercase font-bold disabled:opacity-50"
+            >
+              {rebalancing ? 'Duke rillogaritur...' : '⚖ RILLOGARIT NYJET (AUTO)'}
+            </button>
             <button
               onClick={() => fetchUsers()}
               className="font-mono text-xs text-gray-400 hover:text-cyber-cyan transition-colors px-3 py-2 rounded border border-dark-border hover:border-cyber-cyan/40 uppercase"
@@ -225,7 +254,9 @@ export default function UserManagementModal({
             </div>
           ) : filteredUsers.length === 0 ? (
             <div className="text-center py-16 border border-dashed border-dark-border rounded-lg">
-              <p className="font-mono text-gray-500 text-sm mb-2">Nuk u gjet asnjë përdorues me këtë filtër.</p>
+              <p className="font-mono text-gray-500 text-sm mb-2">
+                Nuk u gjet asnjë përdorues me këtë filtër.
+              </p>
               <button
                 onClick={openAdd}
                 className="font-mono text-xs text-cyber-cyan hover:underline uppercase"
@@ -242,10 +273,10 @@ export default function UserManagementModal({
                       'Përdoruesi',
                       'Email',
                       'Roli',
+                      'Nyja Proxmox (Pre-caktuar)',
                       'Pikët',
-                      'Të Zgjidhura',
                       'Instanca',
-                      'Data e Regjistrimit',
+                      'Regjistruar',
                       'Veprime',
                     ].map((h) => (
                       <th
@@ -280,26 +311,36 @@ export default function UserManagementModal({
                           {u.role}
                         </span>
                       </td>
-                      {/* Pikët */}
+                      {/* Pre-assigned Proxmox node */}
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={u.preferredNode || 'AUTO'}
+                            onChange={(e) => handleChangePreferredNode(u.id, e.target.value)}
+                            className="bg-dark-bg border border-dark-border rounded px-2 py-1 text-[11px] text-cyber-cyan font-bold focus:outline-none focus:border-cyber-cyan"
+                          >
+                            <option value="AUTO">AUTO (Best Node)</option>
+                            <option value="pms1">pms1 (Pinned)</option>
+                            <option value="pms2">pms2 (Pinned)</option>
+                            <option value="pms3">pms3 (Pinned)</option>
+                          </select>
+                          {u.assignedNode && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyber-green/10 border border-cyber-green/40 text-cyber-green font-bold">
+                              ➔ {u.assignedNode}
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className="px-4 py-3">
                         <span className="font-bold text-cyber-yellow text-sm">
                           {u.totalPoints ?? 0}
                         </span>
                         <span className="text-gray-500 text-[10px] ml-1">pts</span>
                       </td>
-                      {/* Të zgjidhura */}
-                      <td className="px-4 py-3 text-cyber-green">
-                        {u.solvedCount ?? 0}
-                      </td>
-                      {/* Instancat */}
-                      <td className="px-4 py-3 text-gray-400">
-                        {u.instancesCount ?? 0}
-                      </td>
-                      {/* Data me formatin Shqiptar: DD/MM/YYYY HH:mm */}
+                      <td className="px-4 py-3 text-gray-400">{u.instancesCount ?? 0}</td>
                       <td className="px-4 py-3 text-gray-300 tabular-nums">
                         {formatAlbanianDate(u.createdAt)}
                       </td>
-                      {/* Veprimet: Vetëm Fshirje */}
                       <td className="px-4 py-3">
                         <button
                           onClick={() => setDeletingUser(u)}
@@ -319,13 +360,13 @@ export default function UserManagementModal({
         {/* Footer */}
         <div className="px-6 py-3 bg-dark-card border-t border-dark-border flex items-center justify-between font-mono text-xs text-gray-500">
           <span>Shfaqur: {filteredUsers.length} nga {users.length} përdorues gjithsej</span>
-          <span>Formati i kohës: Standarti Shqiptar (DD/MM/YYYY)</span>
+          <span>Parapërcaktimi: Core-Backend zgjedh pms1 / pms2 / pms3 me ngarkesë optimale</span>
         </div>
       </div>
 
       {/* ===================== SHTO PËRDORUES ===================== */}
       {isAddOpen && (
-        <div className="fixed inset-0 z-60 bg-black/70 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/70 flex items-center justify-center p-4">
           <div className="bg-dark-card border border-cyber-green/40 rounded-lg max-w-md w-full p-6 shadow-2xl">
             <h3 className="font-mono text-base font-bold text-cyber-green mb-4 flex items-center gap-2">
               ▶ Shto Përdorues të Ri në Platformë
@@ -378,18 +419,36 @@ export default function UserManagementModal({
                 />
               </div>
 
-              <div>
-                <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                  Roli
-                </label>
-                <select
-                  value={formData.role}
-                  onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
-                  className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-green"
-                >
-                  <option value="USER">USER (Student / Pjesëmarrës)</option>
-                  <option value="ADMIN">ADMIN (Administrator)</option>
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
+                    Roli
+                  </label>
+                  <select
+                    value={formData.role}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
+                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-green"
+                  >
+                    <option value="USER">USER (Student)</option>
+                    <option value="ADMIN">ADMIN</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
+                    Nyja Proxmox
+                  </label>
+                  <select
+                    value={formData.preferredNode}
+                    onChange={(e) => setFormData({ ...formData, preferredNode: e.target.value })}
+                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-cyan font-bold focus:outline-none focus:border-cyber-cyan"
+                  >
+                    <option value="AUTO">AUTO (Best Node)</option>
+                    <option value="pms1">pms1</option>
+                    <option value="pms2">pms2</option>
+                    <option value="pms3">pms3</option>
+                  </select>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3">
@@ -415,14 +474,14 @@ export default function UserManagementModal({
 
       {/* ===================== KONFIRMIMI I FSHIRJES ===================== */}
       {deletingUser && (
-        <div className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4">
           <div className="bg-dark-card border border-cyber-red/50 rounded-lg max-w-sm w-full p-6 shadow-2xl">
             <h3 className="font-mono text-base font-bold text-cyber-red mb-2 flex items-center gap-2">
               ⚠ Konfirmo Fshirjen
             </h3>
             <p className="font-mono text-xs text-gray-300 mb-4 leading-relaxed">
               A jeni i sigurt që dëshironi të fshini përdoruesin{' '}
-              <span className="text-white font-bold">"{deletingUser.displayName}"</span> (
+              <span className="text-white font-bold">&quot;{deletingUser.displayName}&quot;</span> (
               <span className="text-cyber-cyan">@{deletingUser.username}</span>)?
               <br />
               <br />

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { Instance, InstanceStatus } from '@/types';
 import CountdownTimer from './CountdownTimer';
 import clsx from 'clsx';
@@ -41,8 +41,25 @@ export default function InstanceCard({
   stopping = false,
   extending = false,
 }: Props) {
+  const [copied, setCopied] = useState(false);
   const isRunning = instance.status === 'RUNNING';
   const isStopping = instance.status === 'STOPPING' || stopping;
+
+  const connStr = instance.connectionUrl || instance.hostUrl || '';
+  const isSshOrTcp =
+    connStr.startsWith('ssh') ||
+    connStr.startsWith('nc ') ||
+    connStr.startsWith('tcp://') ||
+    instance.challenge?.connectionType === 'SSH' ||
+    instance.challenge?.connectionType === 'TCP';
+
+  const resolvedPort = instance.internalPort ?? instance.challenge?.internalPort;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(connStr);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
 
   return (
     <div className="border border-cyber-green/30 bg-dark-card rounded-lg p-5 shadow-cyber space-y-4">
@@ -62,12 +79,47 @@ export default function InstanceCard({
         )}
       </div>
 
+      {/* Hardware & Runtime Pill */}
+      {instance.challenge && (instance.challenge.cpuCores || instance.challenge.ramMB) && (
+        <div className="flex flex-wrap gap-2 text-[11px] font-mono text-gray-400">
+          <span className="border border-dark-border rounded px-2 py-0.5 bg-dark-bg">
+            Runtime:{' '}
+            <span className="text-cyber-cyan font-bold">
+              {instance.challenge.runtimeType === 'PROXMOX_VM'
+                ? 'Proxmox VM'
+                : instance.challenge.runtimeType === 'DOCKER'
+                ? 'Docker'
+                : 'Proxmox LXC (CT)'}
+            </span>
+          </span>
+          {instance.challenge.cpuCores && (
+            <span className="border border-dark-border rounded px-2 py-0.5 bg-dark-bg">
+              {instance.challenge.cpuCores} vCPU
+            </span>
+          )}
+          {instance.challenge.ramMB && (
+            <span className="border border-dark-border rounded px-2 py-0.5 bg-dark-bg">
+              {instance.challenge.ramMB} MB RAM
+            </span>
+          )}
+          {instance.challenge.diskGB && (
+            <span className="border border-dark-border rounded px-2 py-0.5 bg-dark-bg">
+              {instance.challenge.diskGB} GB ({instance.challenge.storagePool || 'local-lvm'})
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Host URL / Connection */}
       {isRunning && (instance.hostUrl || instance.connectionUrl) && (
         <div className="bg-dark-bg border border-dark-border rounded p-3 space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <p className="font-mono text-xs text-gray-500 uppercase tracking-widest">
-              {instance.connectionUrl?.startsWith('ssh') ? 'Lidhja me Terminal (SSH)' : 'Target URL / Lidhja'}
+              {connStr.startsWith('ssh')
+                ? 'Lidhja me Terminal (SSH)'
+                : instance.challenge?.connectionType === 'TCP' || connStr.startsWith('nc ')
+                ? 'Lidhja TCP Port'
+                : 'Target URL / Lidhja HTTP'}
             </p>
             {instance.vmid && (
               <span className="font-mono text-[10px] text-cyber-yellow border border-cyber-yellow/40 px-2 py-0.5 rounded bg-cyber-yellow/10">
@@ -75,16 +127,17 @@ export default function InstanceCard({
               </span>
             )}
           </div>
-          {instance.connectionUrl?.startsWith('ssh') ? (
-            <div className="bg-black/60 p-2 rounded border border-cyber-cyan/30 flex items-center justify-between">
-              <code className="font-mono text-cyber-green text-xs select-all">
-                {instance.connectionUrl}
+          {isSshOrTcp ? (
+            <div className="bg-black/60 p-2 rounded border border-cyber-cyan/30 flex items-center justify-between gap-2">
+              <code className="font-mono text-cyber-green text-xs select-all break-all">
+                {connStr}
               </code>
               <button
-                onClick={() => navigator.clipboard.writeText(instance.connectionUrl || '')}
-                className="font-mono text-[10px] text-gray-400 hover:text-cyber-green px-2 py-0.5 rounded border border-dark-border"
+                type="button"
+                onClick={handleCopy}
+                className="font-mono text-[10px] text-gray-400 hover:text-cyber-green px-2 py-0.5 rounded border border-dark-border whitespace-nowrap"
               >
-                [ COPY ]
+                {copied ? '[ KOPIJUAR ✓ ]' : '[ COPY ]'}
               </button>
             </div>
           ) : (
@@ -110,7 +163,7 @@ export default function InstanceCard({
           {instance.ipAddress && (
             <p className="font-mono text-[11px] text-gray-400">
               IP e Dedikuar: <span className="text-white font-bold">{instance.ipAddress}</span>
-              {instance.internalPort && <span className="text-gray-500"> (Porta: {instance.internalPort})</span>}
+              {resolvedPort && <span className="text-gray-500"> (Porta: {resolvedPort})</span>}
             </p>
           )}
         </div>
@@ -210,9 +263,7 @@ export default function InstanceCard({
 
       {/* Meta */}
       <div className="flex gap-4 text-xs font-mono text-gray-600 border-t border-dark-border pt-3">
-        <span>
-          STARTED: {new Date(instance.createdAt).toLocaleTimeString()}
-        </span>
+        <span>STARTED: {new Date(instance.createdAt).toLocaleTimeString()}</span>
         <span>|</span>
         <span>ID: {instance.id.slice(0, 8)}…</span>
       </div>

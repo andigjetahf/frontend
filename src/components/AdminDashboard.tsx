@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { AdminOverview, Instance, ScoreboardEntry } from '@/types';
-import { getAdminOverview, getAllInstances, killInstance, getScoreboard } from '@/lib/backendApi';
+import type { AdminOverview, Instance, ProxmoxNode, ScoreboardEntry } from '@/types';
+import {
+  getAdminOverview,
+  getAllInstances,
+  killInstance,
+  getScoreboard,
+  getProxmoxNodes,
+} from '@/lib/backendApi';
 import Scoreboard from './Scoreboard';
 import UserManagementModal from './UserManagementModal';
 import ChallengeManagementModal from './ChallengeManagementModal';
@@ -35,6 +41,16 @@ function StatCard({
       onClick={onClick}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
       className={clsx(
         'border bg-dark-card rounded-lg p-4 transition-all duration-150',
         color,
@@ -79,6 +95,7 @@ export default function AdminDashboard() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [instances, setInstances] = useState<Instance[]>([]);
   const [scoreboard, setScoreboard] = useState<ScoreboardEntry[]>([]);
+  const [nodes, setNodes] = useState<ProxmoxNode[]>([]);
   const [loading, setLoading] = useState(true);
   const [killing, setKilling] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,16 +107,18 @@ export default function AdminDashboard() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [ov, inst, sb] = await Promise.all([
+      const [ov, inst, sb, proxNodes] = await Promise.all([
         getAdminOverview(),
         getAllInstances(),
         getScoreboard(),
+        getProxmoxNodes(),
       ]);
       setOverview(ov);
       setInstances(inst);
       setScoreboard(sb);
+      setNodes(proxNodes);
     } catch {
-      if (!silent) setError('Failed to load admin data.');
+      if (!silent) setError('Failed to fetch admin telemetry.');
     } finally {
       if (!silent) setLoading(false);
     }
@@ -117,9 +136,9 @@ export default function AdminDashboard() {
     setKilling(id);
     try {
       await killInstance(id);
-      setInstances((prev) => prev.filter((i) => i.id !== id));
+      await fetchAll(true);
     } catch {
-      setError(`Failed to kill instance ${id.slice(0, 8)}.`);
+      setError(`Failed to delete instance ${id}.`);
     } finally {
       setKilling(null);
     }
@@ -150,9 +169,26 @@ export default function AdminDashboard() {
       {/* Overview cards */}
       {overview && (
         <section>
-          <h2 className="font-mono text-cyber-cyan text-xs uppercase tracking-widest mb-3">
-            ▶ System Overview
-          </h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+            <h2 className="font-mono text-cyber-cyan text-xs uppercase tracking-widest">
+              ▶ System Overview
+            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={() => setChallengeModalOpen(true)}
+                className="font-mono text-xs text-cyber-yellow border border-cyber-yellow/50 bg-cyber-yellow/10 hover:bg-cyber-yellow hover:text-dark-bg px-3 py-1.5 rounded transition-all duration-150 uppercase tracking-widest font-bold"
+              >
+                ⚙ Menaxho Sfidat (Challenges)
+              </button>
+              <button
+                onClick={() => setUserModalOpen(true)}
+                className="font-mono text-xs text-cyber-green border border-cyber-green/50 bg-cyber-green/10 hover:bg-cyber-green hover:text-dark-bg px-3 py-1.5 rounded transition-all duration-150 uppercase tracking-widest font-bold"
+              >
+                👤 Menaxho Përdoruesit
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <StatCard
               label="Total Users"
@@ -170,6 +206,83 @@ export default function AdminDashboard() {
               onClick={() => setChallengeModalOpen(true)}
             />
             <StatCard label="Recent Submissions" value={overview.recentSubmissions} accent="green" />
+          </div>
+        </section>
+      )}
+
+      {/* Proxmox Datacenter Cluster (CHF1) Live Node Placement Telemetry */}
+      {nodes.length > 0 && (
+        <section>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-mono text-cyber-cyan text-xs uppercase tracking-widest">
+              ▶ Proxmox Datacenter (CHF1) — Kapaciteti i Nyjeve & Parapërcaktimi
+            </h2>
+            <span className="font-mono text-[11px] text-gray-500">
+              ChallengeHoste (192.168.200.15)
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {nodes.map((node) => {
+              const isOnline = node.status === 'online';
+              return (
+                <div
+                  key={node.id}
+                  className={clsx(
+                    'border rounded-lg p-4 bg-dark-card font-mono text-xs space-y-2',
+                    node.isRecommended
+                      ? 'border-cyber-green/60 shadow-[0_0_20px_rgba(0,255,150,0.12)]'
+                      : isOnline
+                      ? 'border-dark-border'
+                      : 'border-cyber-red/50 opacity-75'
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={clsx(
+                          'w-2 h-2 rounded-full',
+                          isOnline ? 'bg-cyber-green' : 'bg-cyber-red'
+                        )}
+                      />
+                      <span className="font-bold text-sm text-gray-100">{node.id}</span>
+                      {node.isRecommended && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyber-green/20 text-cyber-green border border-cyber-green/40 font-bold">
+                          ★ OPTIMAL
+                        </span>
+                      )}
+                    </div>
+                    {node.healthScore !== undefined && (
+                      <span className="text-cyber-cyan font-bold">
+                        Score: {node.healthScore}/100
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                    <div className="bg-dark-bg border border-dark-border rounded p-2">
+                      <span className="text-gray-500 block">CPU</span>
+                      <span className="text-gray-200 font-bold">
+                        {node.cpuPercent !== undefined ? `${node.cpuPercent}%` : '—'}
+                      </span>
+                    </div>
+                    <div className="bg-dark-bg border border-dark-border rounded p-2">
+                      <span className="text-gray-500 block">RAM i Lirë</span>
+                      <span className="text-gray-200 font-bold">
+                        {node.freeRamMB !== undefined
+                          ? `${(node.freeRamMB / 1024).toFixed(1)} GB`
+                          : '—'}
+                      </span>
+                    </div>
+                    <div className="bg-dark-bg border border-dark-border rounded p-2">
+                      <span className="text-gray-500 block">Lab / Përd.</span>
+                      <span className="text-cyber-yellow font-bold">
+                        {node.activeLabs ?? 0} / {node.preAssignedUsers ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -193,7 +306,7 @@ export default function AdminDashboard() {
             <table className="w-full text-left">
               <thead className="bg-dark-card border-b border-dark-border">
                 <tr>
-                  {['User', 'Challenge', 'Status', 'CPU %', 'RAM', 'Expires', 'Actions'].map(
+                  {['User', 'Challenge', 'Runtime / Node', 'Status', 'CPU / RAM', 'Expires', 'Actions'].map(
                     (h) => (
                       <th
                         key={h}
@@ -222,39 +335,51 @@ export default function AdminDashboard() {
                       className="border-b border-dark-border hover:bg-dark-hover transition-colors duration-100"
                     >
                       <td className="font-mono text-gray-300 text-sm px-4 py-3">
-                        {inst.userId.slice(0, 8)}…
+                        {inst.user?.displayName || inst.user?.username || `${inst.userId.slice(0, 8)}…`}
                       </td>
                       <td className="font-mono text-gray-300 text-sm px-4 py-3">
                         {inst.challenge?.name ?? inst.challengeId.slice(0, 8)}
                       </td>
+                      <td className="font-mono text-xs px-4 py-3">
+                        {inst.vmid ? (
+                          <div>
+                            <span className="text-cyber-yellow font-bold">
+                              {inst.proxmoxNode || 'pms1'} · VMID {inst.vmid}
+                            </span>
+                            {inst.ipAddress && (
+                              <span className="text-gray-500 block">{inst.ipAddress}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-cyber-cyan">Docker @192.168.200.15</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <InstanceStatusBadge status={inst.status} />
                       </td>
-                      <td className="font-mono text-sm px-4 py-3">
+                      <td className="font-mono text-xs px-4 py-3">
                         {inst.stats ? (
-                          <span
-                            className={clsx(
-                              inst.stats.cpuPercent > 80
-                                ? 'text-cyber-red'
-                                : inst.stats.cpuPercent > 50
-                                ? 'text-cyber-yellow'
-                                : 'text-cyber-green'
-                            )}
-                          >
-                            {inst.stats.cpuPercent.toFixed(1)}%
-                          </span>
+                          <div>
+                            <span
+                              className={clsx(
+                                'font-bold mr-2',
+                                inst.stats.cpuPercent > 80
+                                  ? 'text-cyber-red'
+                                  : inst.stats.cpuPercent > 50
+                                  ? 'text-cyber-yellow'
+                                  : 'text-cyber-green'
+                              )}
+                            >
+                              {inst.stats.cpuPercent.toFixed(1)}%
+                            </span>
+                            <span className="text-cyber-cyan">
+                              {inst.stats.memoryMB}/{inst.stats.memoryLimitMB}MB
+                            </span>
+                          </div>
                         ) : (
-                          <span className="text-gray-600">—</span>
-                        )}
-                      </td>
-                      <td className="font-mono text-sm px-4 py-3">
-                        {inst.stats ? (
-                          <span className="text-cyber-cyan">
-                            {inst.stats.memoryMB}
-                            <span className="text-gray-600">/{inst.stats.memoryLimitMB}MB</span>
+                          <span className="text-gray-500">
+                            {inst.connectionUrl || inst.hostUrl || 'Proxmox VE'}
                           </span>
-                        ) : (
-                          <span className="text-gray-600">—</span>
                         )}
                       </td>
                       <td className="font-mono text-xs text-gray-400 px-4 py-3 tabular-nums">
@@ -294,6 +419,7 @@ export default function AdminDashboard() {
         </h2>
         <Scoreboard entries={scoreboard} />
       </section>
+
       {/* User Management Modal */}
       <UserManagementModal
         isOpen={userModalOpen}

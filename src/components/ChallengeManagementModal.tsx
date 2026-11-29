@@ -19,16 +19,485 @@ interface ChallengeManagementModalProps {
   onChallengeCountChanged?: () => void;
 }
 
-function formatAlbanianDate(dateStr?: string): string {
-  if (!dateStr) return '—';
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '—';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const year = d.getFullYear();
-  const hours = String(d.getHours()).padStart(2, '0');
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${day}/${month}/${year} ${hours}:${minutes}`;
+interface ChallengeFormData {
+  name: string;
+  slug: string;
+  description: string;
+  category: string;
+  difficulty: string;
+  points: number;
+  runtimeType: ChallengeRuntime;
+  proxmoxNode: string;
+  templateNode: string;
+  templateId: number;
+  cpuCores: number;
+  ramMB: number;
+  diskGB: number;
+  storagePool: string;
+  connectionType: ConnectionType;
+  dockerImage: string;
+  internalPort: number;
+}
+
+function ChallengeFormFields({
+  formData,
+  setFormData,
+  liveNodes,
+  liveTemplates,
+  liveStorages,
+  onRefreshProxmox,
+}: {
+  formData: ChallengeFormData;
+  setFormData: React.Dispatch<React.SetStateAction<ChallengeFormData>>;
+  liveNodes: ProxmoxNode[];
+  liveTemplates: any[];
+  liveStorages: string[];
+  onRefreshProxmox: () => void;
+}) {
+  const [manualTemplateMode, setManualTemplateMode] = useState(false);
+
+  const storageOptions = useMemo(() => {
+    const merged = new Set<string>(['TrueNas', 'local-lvm', 'local', ...liveStorages]);
+    return Array.from(merged);
+  }, [liveStorages]);
+
+  const matchingTemplates = useMemo(() => {
+    return liveTemplates.filter((t) => {
+      if (formData.runtimeType === 'PROXMOX_CT' && t.type !== 'PROXMOX_CT') return false;
+      if (formData.runtimeType === 'PROXMOX_VM' && t.type !== 'PROXMOX_VM') return false;
+      if (formData.proxmoxNode && formData.proxmoxNode !== 'AUTO') {
+        return t.node === formData.proxmoxNode;
+      }
+      return true;
+    });
+  }, [liveTemplates, formData.runtimeType, formData.proxmoxNode]);
+
+  // Fallback to all templates of this runtime if selected node has none (allows cross-node TrueNas cloning)
+  const selectableTemplates = useMemo(() => {
+    if (matchingTemplates.length > 0) return matchingTemplates;
+    return liveTemplates.filter(
+      (t) =>
+        (formData.runtimeType === 'PROXMOX_CT' && t.type === 'PROXMOX_CT') ||
+        (formData.runtimeType === 'PROXMOX_VM' && t.type === 'PROXMOX_VM') ||
+        liveTemplates.length > 0
+    );
+  }, [matchingTemplates, liveTemplates, formData.runtimeType]);
+
+  const applyTemplateSelection = (vmid: number) => {
+    const selectedTpl = liveTemplates.find((t) => Number(t.vmid) === vmid);
+    if (selectedTpl) {
+      setFormData((prev) => ({
+        ...prev,
+        templateId: vmid,
+        templateNode: selectedTpl.node || prev.templateNode,
+        runtimeType: selectedTpl.type || prev.runtimeType,
+        cpuCores: selectedTpl.maxcpu || prev.cpuCores,
+        ramMB: selectedTpl.maxmemMB || prev.ramMB,
+        diskGB: selectedTpl.maxdiskGB || prev.diskGB,
+      }));
+    } else {
+      setFormData((prev) => ({ ...prev, templateId: vmid }));
+    }
+  };
+
+  const selectedNodeTelemetry = liveNodes.find((n) => n.id === formData.proxmoxNode);
+
+  return (
+    <div className="space-y-4 font-mono text-xs">
+      {/* Informacioni Baze */}
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="block text-gray-400 uppercase tracking-widest mb-1">
+            Emri i Sfidës *
+          </label>
+          <input
+            type="text"
+            required
+            placeholder="p.sh. OWASP Juice Shop Lab"
+            value={formData.name}
+            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+          />
+        </div>
+
+        <div>
+          <label className="block text-gray-400 uppercase tracking-widest mb-1">
+            Slug (Opsionale)
+          </label>
+          <input
+            type="text"
+            placeholder="p.sh. juice-shop-lab"
+            value={formData.slug}
+            onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+            className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-gray-400 uppercase tracking-widest mb-1">
+          Përshkrimi i Sfidës *
+        </label>
+        <textarea
+          required
+          rows={2}
+          placeholder="Përshkruaj laboratorin, objektivat dhe flamurin..."
+          value={formData.description}
+          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+          className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+        />
+      </div>
+
+      {/* SEKSIONI 1: PROXMOX PROVISIONING / DOCKER & HARDWARE */}
+      <div className="border border-cyber-cyan/30 rounded p-3 bg-cyber-cyan/5 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="font-bold text-cyber-cyan text-xs uppercase tracking-wider">
+            ⚙️ Konfigurimi i Ambientit & Hardware (Datacenter CHF1)
+          </span>
+          <button
+            type="button"
+            onClick={onRefreshProxmox}
+            className="text-[10px] text-cyber-cyan hover:underline font-mono"
+          >
+            [ Rifresko nga Proxmox ↻ ]
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* 1. Lloji: LXC Container (CT) | QEMU VM | Docker */}
+          <div>
+            <label className="block text-gray-400 uppercase tracking-widest mb-1">
+              Lloji i Ambientit *
+            </label>
+            <select
+              value={formData.runtimeType}
+              onChange={(e) => {
+                const nextRuntime = e.target.value as ChallengeRuntime;
+                const nextTpl = liveTemplates.find((t) => t.type === nextRuntime);
+                setFormData((prev) => ({
+                  ...prev,
+                  runtimeType: nextRuntime,
+                  templateId: nextTpl ? nextTpl.vmid : prev.templateId,
+                  templateNode: nextTpl ? nextTpl.node : prev.templateNode,
+                }));
+              }}
+              className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-cyan font-bold focus:outline-none focus:border-cyber-cyan"
+            >
+              <option value="PROXMOX_CT">LXC Container (CT)</option>
+              <option value="PROXMOX_VM">QEMU VM</option>
+              <option value="DOCKER">Docker (Container Host 119)</option>
+            </select>
+          </div>
+
+          {/* 2. Nyja Proxmox: AUTO | pms1 | pms2 | pms3 */}
+          {formData.runtimeType !== 'DOCKER' && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-gray-400 uppercase tracking-widest">
+                  Nyja Proxmox *
+                </label>
+                {formData.proxmoxNode === 'AUTO' ? (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyber-cyan/20 text-cyber-cyan border border-cyber-cyan/40">
+                    ⚡ SMART AUTO
+                  </span>
+                ) : selectedNodeTelemetry ? (
+                  <span
+                    className={clsx(
+                      'text-[10px] font-bold px-1.5 py-0.5 rounded border',
+                      selectedNodeTelemetry.status === 'online'
+                        ? 'bg-cyber-green/20 text-cyber-green border-cyber-green/40'
+                        : 'bg-cyber-red/20 text-cyber-red border-cyber-red/40'
+                    )}
+                  >
+                    ● {selectedNodeTelemetry.status === 'online' ? 'ONLINE' : 'OFFLINE'}
+                  </span>
+                ) : null}
+              </div>
+              <select
+                value={formData.proxmoxNode}
+                onChange={(e) => {
+                  const nextNode = e.target.value;
+                  if (nextNode === 'AUTO') {
+                    setFormData((prev) => ({ ...prev, proxmoxNode: 'AUTO' }));
+                    return;
+                  }
+                  const matchingTpls = liveTemplates.filter(
+                    (t) => t.node === nextNode && t.type === formData.runtimeType
+                  );
+                  if (matchingTpls.length > 0) {
+                    const firstTpl = matchingTpls[0];
+                    setFormData((prev) => ({
+                      ...prev,
+                      proxmoxNode: nextNode,
+                      templateId: firstTpl.vmid,
+                      templateNode: firstTpl.node,
+                      cpuCores: firstTpl.maxcpu || prev.cpuCores,
+                      ramMB: firstTpl.maxmemMB || prev.ramMB,
+                      diskGB: firstTpl.maxdiskGB || prev.diskGB,
+                    }));
+                  } else {
+                    setFormData((prev) => ({ ...prev, proxmoxNode: nextNode }));
+                  }
+                }}
+                className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow font-bold"
+              >
+                <option value="AUTO">
+                  AUTO — Zgjidh automatikisht nyjen më të mirë (pms1 / pms2 / pms3)
+                </option>
+                {liveNodes.map((n) => {
+                  const isOnline = n.status !== 'offline';
+                  const cpuStr = n.cpuPercent !== undefined ? ` | CPU ${n.cpuPercent}%` : '';
+                  const ramStr =
+                    n.freeRamMB !== undefined
+                      ? ` | ${(n.freeRamMB / 1024).toFixed(1)}GB lirë`
+                      : '';
+                  return (
+                    <option key={n.id} value={n.id}>
+                      {n.id} ({isOnline ? 'Online' : 'Offline'}
+                      {cpuStr}
+                      {ramStr})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
+
+          {/* 3. Template ID (Proxmox) OR Docker Image (Docker) */}
+          {formData.runtimeType === 'DOCKER' ? (
+            <div>
+              <label className="block text-gray-400 uppercase tracking-widest mb-1">
+                Docker Image *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="p.sh. bkimminich/juice-shop:v16.0.0"
+                value={formData.dockerImage}
+                onChange={(e) => setFormData({ ...formData, dockerImage: e.target.value })}
+                className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+              />
+            </div>
+          ) : (
+            <div className="md:col-span-2">
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-gray-400 uppercase tracking-widest">
+                  Template ID (p.sh. 101, 102...) *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setManualTemplateMode((m) => !m)}
+                  className="text-[10px] text-cyber-yellow hover:underline"
+                >
+                  {manualTemplateMode ? '[ Zgjidh nga Lista ]' : '[ Shkruaj ID Manualisht ]'}
+                </button>
+              </div>
+
+              {manualTemplateMode || selectableTemplates.length === 0 ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    required
+                    min={100}
+                    max={999999}
+                    value={formData.templateId}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        templateId: parseInt(e.target.value, 10) || 101,
+                      })
+                    }
+                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
+                  />
+                  <select
+                    value={formData.templateNode || 'pms1'}
+                    onChange={(e) => setFormData({ ...formData, templateNode: e.target.value })}
+                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-300 focus:outline-none focus:border-cyber-yellow"
+                  >
+                    <option value="pms1">Burimi në pms1</option>
+                    <option value="pms2">Burimi në pms2</option>
+                    <option value="pms3">Burimi në pms3</option>
+                  </select>
+                </div>
+              ) : (
+                <select
+                  value={formData.templateId || ''}
+                  onChange={(e) => applyTemplateSelection(parseInt(e.target.value, 10) || 101)}
+                  className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
+                >
+                  {selectableTemplates.map((tpl) => (
+                    <option key={`${tpl.node}-${tpl.vmid}`} value={tpl.vmid}>
+                      ID: {tpl.vmid} — {tpl.name} [{tpl.type === 'PROXMOX_CT' ? 'LXC' : 'VM'}] |{' '}
+                      {tpl.maxcpu} Cores · {tpl.maxmemMB} MB · {tpl.maxdiskGB} GB (nyja: {tpl.node})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <span className="text-[10px] text-gray-500 mt-1 block">
+                ✓ Kur zgjidhet AUTO ose nyje tjetër, ChallengeHoste klonon Template ID {formData.templateId} nga nyja burimore ({formData.templateNode || 'auto'}) drejt nyjes optimale të përdoruesit.
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* SPECIFIKIMET HARDWARE */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+          <div>
+            <label className="block text-gray-400 uppercase tracking-widest mb-1">CPU Cores</label>
+            <select
+              value={formData.cpuCores}
+              onChange={(e) =>
+                setFormData({ ...formData, cpuCores: parseInt(e.target.value, 10) || 1 })
+              }
+              className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+            >
+              <option value={1}>1 Core</option>
+              <option value={2}>2 Cores</option>
+              <option value={4}>4 Cores</option>
+              <option value={8}>8 Cores</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-gray-400 uppercase tracking-widest mb-1">RAM (MB)</label>
+            <select
+              value={formData.ramMB}
+              onChange={(e) =>
+                setFormData({ ...formData, ramMB: parseInt(e.target.value, 10) || 1024 })
+              }
+              className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+            >
+              <option value={512}>512 MB</option>
+              <option value={1024}>1024 MB (1GB)</option>
+              <option value={2048}>2048 MB (2GB)</option>
+              <option value={4096}>4096 MB (4GB)</option>
+              <option value={8192}>8192 MB (8GB)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-gray-400 uppercase tracking-widest mb-1">Disk (GB)</label>
+            <input
+              type="number"
+              min={4}
+              max={500}
+              value={formData.diskGB}
+              onChange={(e) =>
+                setFormData({ ...formData, diskGB: parseInt(e.target.value, 10) || 8 })
+              }
+              className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+            />
+          </div>
+
+          <div>
+            <label className="block text-gray-400 uppercase tracking-widest mb-1">
+              Storage Pool
+            </label>
+            <select
+              value={formData.storagePool}
+              onChange={(e) => setFormData({ ...formData, storagePool: e.target.value })}
+              className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+            >
+              {storageOptions.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* SEKSIONI 2: LIDHJA DHE PARAMETRAT CTF */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div>
+          <label className="block text-gray-400 uppercase tracking-widest mb-1">Lidhja *</label>
+          <select
+            value={formData.connectionType}
+            onChange={(e) => {
+              const nextConn = e.target.value as ConnectionType;
+              setFormData((prev) => ({
+                ...prev,
+                connectionType: nextConn,
+                internalPort:
+                  nextConn === 'SSH' && prev.internalPort === 3000
+                    ? 22
+                    : nextConn === 'HTTP' && prev.internalPort === 22
+                    ? 3000
+                    : prev.internalPort,
+              }));
+            }}
+            className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+          >
+            <option value="HTTP">HTTP (Web)</option>
+            <option value="SSH">SSH (Terminal)</option>
+            <option value="TCP">TCP (Port)</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-gray-400 uppercase tracking-widest mb-1">Porta *</label>
+          <input
+            type="number"
+            required
+            min={1}
+            max={65535}
+            value={formData.internalPort}
+            onChange={(e) =>
+              setFormData({ ...formData, internalPort: parseInt(e.target.value, 10) || 3000 })
+            }
+            className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+          />
+        </div>
+
+        <div>
+          <label className="block text-gray-400 uppercase tracking-widest mb-1">Kategoria</label>
+          <select
+            value={formData.category}
+            onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+            className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+          >
+            <option value="Web Security">Web Security</option>
+            <option value="Network">Network</option>
+            <option value="Privilege Escalation">Privilege Escalation</option>
+            <option value="Reverse Engineering">Reverse Engineering</option>
+            <option value="Forensics">Forensics</option>
+            <option value="Cryptography">Cryptography</option>
+            <option value="Misc">Misc</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-gray-400 uppercase tracking-widest mb-1">Vështirësia</label>
+          <select
+            value={formData.difficulty}
+            onChange={(e) => setFormData({ ...formData, difficulty: e.target.value })}
+            className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
+          >
+            <option value="Easy">Easy</option>
+            <option value="Medium">Medium</option>
+            <option value="Hard">Hard</option>
+            <option value="Insane">Insane</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-gray-400 uppercase tracking-widest mb-1">Pikët *</label>
+          <input
+            type="number"
+            required
+            min={10}
+            max={5000}
+            value={formData.points}
+            onChange={(e) =>
+              setFormData({ ...formData, points: parseInt(e.target.value, 10) || 500 })
+            }
+            className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
+          />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function ChallengeManagementModal({
@@ -42,7 +511,6 @@ export default function ChallengeManagementModal({
   const [search, setSearch] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<string>('ALL');
 
-  // Sub-dialogs
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingChallenge, setEditingChallenge] = useState<AdminChallenge | null>(null);
   const [deletingChallenge, setDeletingChallenge] = useState<AdminChallenge | null>(null);
@@ -67,50 +535,28 @@ export default function ChallengeManagementModal({
     },
   ]);
   const [liveStorages, setLiveStorages] = useState<string[]>(['TrueNas', 'local-lvm', 'local']);
-  const [templateSearch, setTemplateSearch] = useState<string>('');
 
-  const [selectedDatacenter, setSelectedDatacenter] = useState<string>('CH1');
-  const [datacenters] = useState<{ id: string; name: string }[]>([
-    { id: 'CH1', name: 'Datacenter (CH1)' },
-  ]);
-
-  // Form data supporting Proxmox Hardware specifications & Docker
-  const defaultFormData = {
+  const defaultFormData: ChallengeFormData = {
     name: '',
     slug: '',
     description: '',
     category: 'Web Security',
     difficulty: 'Medium',
     points: 500,
-    runtimeType: 'PROXMOX_CT' as ChallengeRuntime,
-    proxmoxNode: 'pms1',
+    runtimeType: 'PROXMOX_CT',
+    proxmoxNode: 'AUTO',
+    templateNode: 'pms1',
     templateId: 101,
     cpuCores: 1,
     ramMB: 1024,
     diskGB: 8,
     storagePool: 'TrueNas',
-    connectionType: 'HTTP' as ConnectionType,
+    connectionType: 'HTTP',
     dockerImage: 'bkimminich/juice-shop:v16.0.0',
     internalPort: 3000,
   };
 
-  const [formData, setFormData] = useState(defaultFormData);
-
-  // 1. Të gjitha nyjet e Proxmox që ka Datacenter-i i përzgjedhur (p.sh. pms1, pms2, pms3 për CH1)
-  const availableNodesForRuntime = useMemo(() => {
-    return liveNodes;
-  }, [liveNodes]);
-
-  // 2. Shabllonet dhe makinat burimore të filtruara sipas Nyjes së përzgjedhur
-  const filteredLiveTemplates = useMemo(() => {
-    return liveTemplates.filter((t) => {
-      // Filtro sipas nyjes së përzgjedhur
-      if (formData.proxmoxNode && formData.proxmoxNode !== 'ALL' && t.node !== formData.proxmoxNode) {
-        return false;
-      }
-      return true;
-    });
-  }, [liveTemplates, formData.proxmoxNode]);
+  const [formData, setFormData] = useState<ChallengeFormData>(defaultFormData);
 
   const fetchChallenges = useCallback(async () => {
     setLoading(true);
@@ -124,12 +570,7 @@ export default function ChallengeManagementModal({
       ]);
       setChallenges(challengesData);
       if (nodesData && nodesData.length > 0) {
-        const typedNodes: ProxmoxNode[] = nodesData.map((n: any) => ({
-          id: n.id,
-          name: n.name,
-          status: n.status === 'online' ? 'online' : n.status === 'offline' ? 'offline' : undefined as any,
-        }));
-        setLiveNodes(typedNodes);
+        setLiveNodes(nodesData);
       }
       if (templatesData && templatesData.length > 0) {
         setLiveTemplates(templatesData);
@@ -183,7 +624,8 @@ export default function ChallengeManagementModal({
       difficulty: c.difficulty,
       points: c.points,
       runtimeType: (c.runtimeType as ChallengeRuntime) || 'PROXMOX_CT',
-      proxmoxNode: c.proxmoxNode || 'pms1',
+      proxmoxNode: c.proxmoxNode || 'AUTO',
+      templateNode: c.templateNode || 'pms1',
       templateId: c.templateId || 101,
       cpuCores: c.cpuCores || 1,
       ramMB: c.ramMB || 1024,
@@ -210,7 +652,9 @@ export default function ChallengeManagementModal({
       await fetchChallenges();
       onChallengeCountChanged?.();
     } catch (err: any) {
-      setFormError(err?.response?.data?.details || err?.response?.data?.error || 'Dështoi krijimi i sfidës.');
+      setFormError(
+        err?.response?.data?.details || err?.response?.data?.error || 'Dështoi krijimi i sfidës.'
+      );
     } finally {
       setActionLoading(false);
     }
@@ -227,7 +671,11 @@ export default function ChallengeManagementModal({
       await fetchChallenges();
       onChallengeCountChanged?.();
     } catch (err: any) {
-      setFormError(err?.response?.data?.details || err?.response?.data?.error || 'Dështoi përditësimi i sfidës.');
+      setFormError(
+        err?.response?.data?.details ||
+          err?.response?.data?.error ||
+          'Dështoi përditësimi i sfidës.'
+      );
     } finally {
       setActionLoading(false);
     }
@@ -242,7 +690,9 @@ export default function ChallengeManagementModal({
       await fetchChallenges();
       onChallengeCountChanged?.();
     } catch (err: any) {
-      setError(err?.response?.data?.details || err?.response?.data?.error || 'Dështoi fshirja e sfidës.');
+      setError(
+        err?.response?.data?.details || err?.response?.data?.error || 'Dështoi fshirja e sfidës.'
+      );
     } finally {
       setActionLoading(false);
     }
@@ -264,7 +714,7 @@ export default function ChallengeManagementModal({
                 ▶ Drejtoriumi i Sfidave & Hardware Specs (Proxmox VE)
               </h2>
               <p className="font-mono text-xs text-gray-400">
-                Përcakto nga merret në Proxmox (pms1/pms2/pms3), specifikimet hardware (CPU/RAM/Disk), dhe orkestrimin në ChallengeHoste
+                Përcakto llojin (CT/VM/Docker), nyjen (AUTO ose pms1/pms2/pms3), Template ID, CPU/RAM/Disk & Lidhjen
               </p>
             </div>
           </div>
@@ -339,7 +789,9 @@ export default function ChallengeManagementModal({
             </div>
           ) : filteredChallenges.length === 0 ? (
             <div className="text-center py-16 border border-dashed border-dark-border rounded-lg">
-              <p className="font-mono text-gray-500 text-sm mb-2">Nuk u gjet asnjë sfidë me këtë filtër.</p>
+              <p className="font-mono text-gray-500 text-sm mb-2">
+                Nuk u gjet asnjë sfidë me këtë filtër.
+              </p>
               <button
                 onClick={openAdd}
                 className="font-mono text-xs text-cyber-yellow hover:underline uppercase"
@@ -378,13 +830,11 @@ export default function ChallengeManagementModal({
                       key={c.id}
                       className="hover:bg-dark-hover transition-colors font-mono text-xs"
                     >
-                      {/* Emri & Slug */}
                       <td className="px-4 py-3">
                         <div className="font-bold text-gray-200">{c.name}</div>
                         <div className="text-gray-500 text-[11px]">slug: {c.slug}</div>
                       </td>
 
-                      {/* Lloji & Nyja Proxmox */}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span
@@ -397,15 +847,18 @@ export default function ChallengeManagementModal({
                                 : 'border-cyber-cyan/50 text-cyber-cyan bg-cyber-cyan/10'
                             )}
                           >
-                            {c.runtimeType === 'PROXMOX_VM' ? 'VM' : c.runtimeType === 'DOCKER' ? 'Docker' : 'LXC (CT)'}
+                            {c.runtimeType === 'PROXMOX_VM'
+                              ? 'QEMU VM'
+                              : c.runtimeType === 'DOCKER'
+                              ? 'Docker'
+                              : 'LXC (CT)'}
                           </span>
                           <span className="text-gray-400 text-[11px] font-semibold">
-                            @{c.proxmoxNode || 'pms1'}
+                            @{c.proxmoxNode || 'AUTO'}
                           </span>
                         </div>
                       </td>
 
-                      {/* Specifikimet Hardware */}
                       <td className="px-4 py-3">
                         <div className="text-gray-200 font-semibold">
                           {c.cpuCores || 1} vCPU · {c.ramMB || 1024} MB
@@ -415,18 +868,26 @@ export default function ChallengeManagementModal({
                         </div>
                       </td>
 
-                      {/* Shablloni Burimor */}
                       <td className="px-4 py-3 text-cyber-yellow">
                         {c.runtimeType === 'DOCKER' ? (
-                          <span className="text-gray-400 text-[11px] truncate max-w-[120px] block" title={c.dockerImage}>
+                          <span
+                            className="text-gray-400 text-[11px] truncate max-w-[140px] block"
+                            title={c.dockerImage}
+                          >
                             {c.dockerImage}
                           </span>
                         ) : (
-                          <span>ID: {c.templateId || 101}</span>
+                          <span>
+                            ID: {c.templateId || 101}
+                            {c.templateNode && (
+                              <span className="text-gray-500 text-[10px] ml-1">
+                                ({c.templateNode})
+                              </span>
+                            )}
+                          </span>
                         )}
                       </td>
 
-                      {/* Kategoria & Veshtiresia */}
                       <td className="px-4 py-3">
                         <div className="text-gray-300">{c.category}</div>
                         <span
@@ -443,15 +904,11 @@ export default function ChallengeManagementModal({
                         </span>
                       </td>
 
-                      {/* Pikët */}
                       <td className="px-4 py-3">
-                        <span className="font-bold text-cyber-yellow text-sm">
-                          {c.points}
-                        </span>
+                        <span className="font-bold text-cyber-yellow text-sm">{c.points}</span>
                         <span className="text-gray-500 text-[10px] ml-1">pts</span>
                       </td>
 
-                      {/* Lidhja */}
                       <td className="px-4 py-3 text-gray-300">
                         <span className="px-1.5 py-0.5 rounded border border-dark-border text-[10px] uppercase bg-dark-bg mr-1 text-gray-400">
                           {c.connectionType || 'HTTP'}
@@ -459,12 +916,10 @@ export default function ChallengeManagementModal({
                         <span className="text-gray-500">:{c.internalPort}</span>
                       </td>
 
-                      {/* Zgjidhje */}
                       <td className="px-4 py-3 text-cyber-green font-bold">
                         {c.solvedCount ?? 0}
                       </td>
 
-                      {/* Veprime */}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <button
@@ -491,14 +946,16 @@ export default function ChallengeManagementModal({
 
         {/* Footer */}
         <div className="px-6 py-3 bg-dark-card border-t border-dark-border flex items-center justify-between font-mono text-xs text-gray-500">
-          <span>Shfaqur: {filteredChallenges.length} nga {challenges.length} sfida gjithsej</span>
+          <span>
+            Shfaqur: {filteredChallenges.length} nga {challenges.length} sfida gjithsej
+          </span>
           <span>Orkestrimi: ChallengeHoste (192.168.200.15) ➜ Proxmox Datacenter (CHF1)</span>
         </div>
       </div>
 
       {/* ===================== SHTO SFIDË (ADD MODAL) ===================== */}
       {isAddOpen && (
-        <div className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4">
           <div className="bg-dark-card border border-cyber-yellow/40 rounded-lg max-w-2xl w-full p-6 shadow-2xl overflow-y-auto max-h-[92vh]">
             <h3 className="font-mono text-base font-bold text-cyber-yellow mb-3 flex items-center gap-2">
               ▶ Shto Sfidë të Re & Specifiko Hardware në Proxmox
@@ -508,347 +965,16 @@ export default function ChallengeManagementModal({
                 ⚠ {formError}
               </div>
             )}
-            <form onSubmit={handleCreate} className="space-y-4 font-mono text-xs">
-              {/* Informacioni Baze */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Emri i Sfidës *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="p.sh. OWASP Juice Shop Lab"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Slug (Opsionale)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="p.sh. juice-shop-lab"
-                    value={formData.slug}
-                    onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                  Përshkrimi i Sfidës *
-                </label>
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="Përshkruaj laboratorin, objektivat dhe flamurin..."
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                />
-              </div>
-
-              {/* SEKSIONI 1: PROXMOX PROVISIONING & AMBIENTI */}
-              <div className="border border-cyber-cyan/30 rounded p-3 bg-cyber-cyan/5 space-y-3">
-                <span className="font-bold text-cyber-cyan text-xs uppercase tracking-wider block">
-                  ⚙️ Datacenter (CH1) & Ambienti Proxmox
-                </span>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {/* 1. Datacenter */}
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      Datacenter *
-                    </label>
-                    <select
-                      value={selectedDatacenter}
-                      onChange={(e) => setSelectedDatacenter(e.target.value)}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-cyan font-bold focus:outline-none focus:border-cyber-cyan"
-                    >
-                      {datacenters.map((dc) => (
-                        <option key={dc.id} value={dc.id}>
-                          {dc.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* 2. Nyja Proxmox (Listohen të gjitha nyjet me status online/offline) */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-gray-400 uppercase tracking-widest">
-                        Nyja Proxmox (Target Node) *
-                      </label>
-                      {(() => {
-                        const currentNode = liveNodes.find((n) => n.id === formData.proxmoxNode);
-                        const isOnline = currentNode?.status === 'online' || currentNode?.name?.toLowerCase().includes('online');
-                        return (
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                              isOnline
-                                ? 'bg-cyber-green/20 text-cyber-green border border-cyber-green/40'
-                                : 'bg-cyber-red/20 text-cyber-red border border-cyber-red/40'
-                            }`}
-                          >
-                            ● {isOnline ? 'ONLINE' : 'OFFLINE'}
-                          </span>
-                        );
-                      })()}
-                    </div>
-                    <select
-                      value={formData.proxmoxNode}
-                      onChange={(e) => {
-                        const nextNode = e.target.value;
-                        const matchingTpls = liveTemplates.filter((t) => t.node === nextNode);
-                        if (matchingTpls.length > 0) {
-                          const firstTpl = matchingTpls[0];
-                          setFormData({
-                            ...formData,
-                            proxmoxNode: nextNode,
-                            templateId: firstTpl.vmid,
-                            runtimeType: firstTpl.type,
-                            cpuCores: firstTpl.maxcpu || formData.cpuCores,
-                            ramMB: firstTpl.maxmemMB || formData.ramMB,
-                            diskGB: firstTpl.maxdiskGB || formData.diskGB,
-                          });
-                        } else {
-                          setFormData({
-                            ...formData,
-                            proxmoxNode: nextNode,
-                            templateId: 0,
-                          });
-                        }
-                      }}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow font-bold"
-                    >
-                      {availableNodesForRuntime.map((n) => {
-                        const isOnline = n.status === 'online' || n.name?.toLowerCase().includes('online');
-                        return (
-                          <option
-                            key={n.id}
-                            value={n.id}
-                            className={isOnline ? 'text-cyber-green font-bold bg-dark-bg' : 'text-cyber-red font-bold bg-dark-bg'}
-                          >
-                            {n.id} ({isOnline ? '🟢 Online' : '🔴 Offline'})
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  {/* 3. ID E MAKINËS NË PROXMOX (Listohen vetëm ID-të që ka nyja e përzgjedhur; nëse nuk ka, shfaqet bosh) */}
-                  <div className="col-span-2">
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-gray-400 uppercase tracking-widest block">
-                        ID e Makinës në Proxmox (Template ID) *
-                      </label>
-                      <button
-                        type="button"
-                        onClick={fetchChallenges}
-                        className="text-[10px] text-cyber-cyan hover:underline font-mono"
-                      >
-                        [ Rifresko nga Proxmox ↻ ]
-                      </button>
-                    </div>
-
-                    {filteredLiveTemplates.length > 0 ? (
-                      <select
-                        value={formData.templateId || ''}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10);
-                          const selectedTpl = liveTemplates.find((t) => t.vmid === val);
-                          if (selectedTpl) {
-                            setFormData({
-                              ...formData,
-                              templateId: val,
-                              runtimeType: selectedTpl.type,
-                              proxmoxNode: selectedTpl.node || formData.proxmoxNode,
-                              cpuCores: selectedTpl.maxcpu || formData.cpuCores,
-                              ramMB: selectedTpl.maxmemMB || formData.ramMB,
-                              diskGB: selectedTpl.maxdiskGB || formData.diskGB,
-                            });
-                          } else {
-                            setFormData({ ...formData, templateId: val });
-                          }
-                        }}
-                        className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
-                      >
-                        {filteredLiveTemplates.map((tpl) => (
-                          <option key={tpl.vmid} value={tpl.vmid}>
-                            ID: {tpl.vmid} — {tpl.name} [{tpl.type === 'PROXMOX_CT' ? 'LXC' : 'VM'}] | {tpl.maxcpu} Cores | {tpl.maxmemMB} MB RAM | {tpl.maxdiskGB} GB Disk ({tpl.node})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <select
-                        disabled
-                        value=""
-                        className="w-full bg-dark-bg/60 border border-dark-border/60 rounded px-3 py-2 text-gray-500 italic focus:outline-none cursor-not-allowed"
-                      >
-                        <option value="">(Bosh — Nyja {formData.proxmoxNode} nuk ka asnjë makinë/template)</option>
-                      </select>
-                    )}
-                    <span className="text-[10px] text-gray-500 mt-1 block">
-                      ✓ Specifikat teknike dhe lloji i ambientit plotësohen automatikisht nga ID e zgjedhur në nyjen {formData.proxmoxNode}.
-                    </span>
-                  </div>
-                </div>
-
-                {/* SPECIFIKIMET HARDWARE */}
-                <div className="grid grid-cols-4 gap-3 pt-1">
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      CPU Cores
-                    </label>
-                    <select
-                      value={formData.cpuCores}
-                      onChange={(e) => setFormData({ ...formData, cpuCores: parseInt(e.target.value, 10) || 1 })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    >
-                      <option value={1}>1 Core</option>
-                      <option value={2}>2 Cores</option>
-                      <option value={4}>4 Cores</option>
-                      <option value={8}>8 Cores</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      RAM (MB)
-                    </label>
-                    <select
-                      value={formData.ramMB}
-                      onChange={(e) => setFormData({ ...formData, ramMB: parseInt(e.target.value, 10) || 1024 })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    >
-                      <option value={512}>512 MB</option>
-                      <option value={1024}>1024 MB (1GB)</option>
-                      <option value={2048}>2048 MB (2GB)</option>
-                      <option value={4096}>4096 MB (4GB)</option>
-                      <option value={8192}>8192 MB (8GB)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      Disk (GB)
-                    </label>
-                    <input
-                      type="number"
-                      min={4}
-                      max={200}
-                      value={formData.diskGB}
-                      onChange={(e) => setFormData({ ...formData, diskGB: parseInt(e.target.value, 10) || 8 })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      Storage Pool
-                    </label>
-                    <select
-                      value={formData.storagePool}
-                      onChange={(e) => setFormData({ ...formData, storagePool: e.target.value })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    >
-                      <option value="TrueNas">TrueNas (Default)</option>
-                      <option value="local-lvm">local-lvm</option>
-                      <option value="local">local</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* SEKSIONI 2: LIDHJA DHE PARAMETRAT CTF */}
-              <div className="grid grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Lloji i Lidhjes
-                  </label>
-                  <select
-                    value={formData.connectionType}
-                    onChange={(e) => setFormData({ ...formData, connectionType: e.target.value as ConnectionType })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  >
-                    <option value="HTTP">HTTP (Web)</option>
-                    <option value="SSH">SSH (Terminal)</option>
-                    <option value="TCP">TCP Port</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Porta e Shërbimit *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={65535}
-                    value={formData.internalPort}
-                    onChange={(e) => setFormData({ ...formData, internalPort: parseInt(e.target.value, 10) || 3000 })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Kategoria
-                  </label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  >
-                    <option value="Web Security">Web Security</option>
-                    <option value="Network">Network</option>
-                    <option value="Privilege Escalation">Privilege Escalation</option>
-                    <option value="Reverse Engineering">Reverse Engineering</option>
-                    <option value="Forensics">Forensics</option>
-                    <option value="Cryptography">Cryptography</option>
-                    <option value="Misc">Misc</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Pikët *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={10}
-                    max={5000}
-                    value={formData.points}
-                    onChange={(e) => setFormData({ ...formData, points: parseInt(e.target.value, 10) || 500 })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-              </div>
-
-              {formData.runtimeType === 'DOCKER' && (
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Docker Image *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="p.sh. bkimminich/juice-shop:v16.0.0"
-                    value={formData.dockerImage}
-                    onChange={(e) => setFormData({ ...formData, dockerImage: e.target.value })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-dark-border">
+            <form onSubmit={handleCreate}>
+              <ChallengeFormFields
+                formData={formData}
+                setFormData={setFormData}
+                liveNodes={liveNodes}
+                liveTemplates={liveTemplates}
+                liveStorages={liveStorages}
+                onRefreshProxmox={fetchChallenges}
+              />
+              <div className="flex items-center justify-end gap-3 pt-4 mt-4 border-t border-dark-border font-mono text-xs">
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(false)}
@@ -871,7 +997,7 @@ export default function ChallengeManagementModal({
 
       {/* ===================== EDIT SFIDË (EDIT MODAL) ===================== */}
       {editingChallenge && (
-        <div className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4">
           <div className="bg-dark-card border border-cyber-yellow/40 rounded-lg max-w-2xl w-full p-6 shadow-2xl overflow-y-auto max-h-[92vh]">
             <h3 className="font-mono text-base font-bold text-cyber-yellow mb-3 flex items-center gap-2">
               ▶ Modifiko Sfidën & Parametrat Proxmox: {editingChallenge.name}
@@ -881,293 +1007,16 @@ export default function ChallengeManagementModal({
                 ⚠ {formError}
               </div>
             )}
-            <form onSubmit={handleUpdate} className="space-y-4 font-mono text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Emri i Sfidës *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Slug
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.slug}
-                    onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                  Përshkrimi *
-                </label>
-                <textarea
-                  required
-                  rows={2}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                />
-              </div>
-
-              {/* SEKSIONI HARDWARE PROXMOX */}
-              <div className="border border-cyber-cyan/30 rounded p-3 bg-cyber-cyan/5 space-y-3">
-                <span className="font-bold text-cyber-cyan text-xs uppercase tracking-wider block">
-                  ⚙️ Konfigurimi Proxmox & Hardware Specs
-                </span>
-
-                <div className="grid grid-cols-3 gap-3">
-                  {/* 1. Datacenter */}
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      Datacenter *
-                    </label>
-                    <select
-                      value={selectedDatacenter}
-                      onChange={(e) => setSelectedDatacenter(e.target.value)}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-cyan font-bold focus:outline-none focus:border-cyber-cyan"
-                    >
-                      {datacenters.map((dc) => (
-                        <option key={dc.id} value={dc.id}>
-                          {dc.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* 2. Nyja Proxmox (Listohen të gjitha nyjet me status online/offline) */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-gray-400 uppercase tracking-widest">
-                        Nyja Proxmox *
-                      </label>
-                      {(() => {
-                        const currentNode = liveNodes.find((n) => n.id === formData.proxmoxNode);
-                        const isOnline = currentNode?.status === 'online' || currentNode?.name?.toLowerCase().includes('online');
-                        return (
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                              isOnline
-                                ? 'bg-cyber-green/20 text-cyber-green border border-cyber-green/40'
-                                : 'bg-cyber-red/20 text-cyber-red border border-cyber-red/40'
-                            }`}
-                          >
-                            ● {isOnline ? 'ONLINE' : 'OFFLINE'}
-                          </span>
-                        );
-                      })()}
-                    </div>
-                    <select
-                      value={formData.proxmoxNode}
-                      onChange={(e) => {
-                        const nextNode = e.target.value;
-                        const matchingTpls = liveTemplates.filter((t) => t.node === nextNode);
-                        if (matchingTpls.length > 0) {
-                          const firstTpl = matchingTpls[0];
-                          setFormData({
-                            ...formData,
-                            proxmoxNode: nextNode,
-                            templateId: firstTpl.vmid,
-                            runtimeType: firstTpl.type,
-                            cpuCores: firstTpl.maxcpu || formData.cpuCores,
-                            ramMB: firstTpl.maxmemMB || formData.ramMB,
-                            diskGB: firstTpl.maxdiskGB || formData.diskGB,
-                          });
-                        } else {
-                          setFormData({
-                            ...formData,
-                            proxmoxNode: nextNode,
-                            templateId: 0,
-                          });
-                        }
-                      }}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow font-bold"
-                    >
-                      {availableNodesForRuntime.map((n) => {
-                        const isOnline = n.status === 'online' || n.name?.toLowerCase().includes('online');
-                        return (
-                          <option
-                            key={n.id}
-                            value={n.id}
-                            className={isOnline ? 'text-cyber-green font-bold bg-dark-bg' : 'text-cyber-red font-bold bg-dark-bg'}
-                          >
-                            {n.id} ({isOnline ? '🟢 Online' : '🔴 Offline'})
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  {/* 3. ID / MAKINAT ME SPECIFIKAT E TYRE */}
-                  <div className="col-span-2">
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      ID e Makinës në Proxmox (Template ID) *
-                    </label>
-                    {filteredLiveTemplates.length > 0 ? (
-                      <select
-                        value={formData.templateId || ''}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value, 10);
-                          const selectedTpl = liveTemplates.find((t) => t.vmid === val);
-                          if (selectedTpl) {
-                            setFormData({
-                              ...formData,
-                              templateId: val,
-                              runtimeType: selectedTpl.type,
-                              proxmoxNode: selectedTpl.node || formData.proxmoxNode,
-                              cpuCores: selectedTpl.maxcpu || formData.cpuCores,
-                              ramMB: selectedTpl.maxmemMB || formData.ramMB,
-                              diskGB: selectedTpl.maxdiskGB || formData.diskGB,
-                            });
-                          } else {
-                            setFormData({ ...formData, templateId: val });
-                          }
-                        }}
-                        className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
-                      >
-                        {filteredLiveTemplates.map((tpl) => (
-                          <option key={tpl.vmid} value={tpl.vmid}>
-                            ID: {tpl.vmid} — {tpl.name} [{tpl.type === 'PROXMOX_CT' ? 'LXC' : 'VM'}] | {tpl.maxcpu} Cores | {tpl.maxmemMB} MB RAM | {tpl.maxdiskGB} GB Disk ({tpl.node})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <select
-                        disabled
-                        value=""
-                        className="w-full bg-dark-bg/60 border border-dark-border/60 rounded px-3 py-2 text-gray-500 italic focus:outline-none cursor-not-allowed"
-                      >
-                        <option value="">(Bosh — Nyja {formData.proxmoxNode} nuk ka asnjë makinë/template)</option>
-                      </select>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-4 gap-3 pt-1">
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      CPU Cores
-                    </label>
-                    <select
-                      value={formData.cpuCores}
-                      onChange={(e) => setFormData({ ...formData, cpuCores: parseInt(e.target.value, 10) || 1 })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    >
-                      <option value={1}>1 Core</option>
-                      <option value={2}>2 Cores</option>
-                      <option value={4}>4 Cores</option>
-                      <option value={8}>8 Cores</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      RAM (MB)
-                    </label>
-                    <select
-                      value={formData.ramMB}
-                      onChange={(e) => setFormData({ ...formData, ramMB: parseInt(e.target.value, 10) || 1024 })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    >
-                      <option value={512}>512 MB</option>
-                      <option value={1024}>1024 MB (1GB)</option>
-                      <option value={2048}>2048 MB (2GB)</option>
-                      <option value={4096}>4096 MB (4GB)</option>
-                      <option value={8192}>8192 MB (8GB)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      Disk (GB)
-                    </label>
-                    <input
-                      type="number"
-                      min={4}
-                      max={200}
-                      value={formData.diskGB}
-                      onChange={(e) => setFormData({ ...formData, diskGB: parseInt(e.target.value, 10) || 8 })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                      Storage Pool
-                    </label>
-                    <select
-                      value={formData.storagePool}
-                      onChange={(e) => setFormData({ ...formData, storagePool: e.target.value })}
-                      className="w-full bg-dark-bg border border-dark-border rounded px-2.5 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                    >
-                      <option value="TrueNas">TrueNas (Default)</option>
-                      <option value="local-lvm">local-lvm</option>
-                      <option value="local">local</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Lidhja
-                  </label>
-                  <select
-                    value={formData.connectionType}
-                    onChange={(e) => setFormData({ ...formData, connectionType: e.target.value as ConnectionType })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  >
-                    <option value="HTTP">HTTP (Web)</option>
-                    <option value="SSH">SSH (Terminal)</option>
-                    <option value="TCP">TCP Port</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Porta *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={65535}
-                    value={formData.internalPort}
-                    onChange={(e) => setFormData({ ...formData, internalPort: parseInt(e.target.value, 10) || 3000 })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Pikët *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={10}
-                    max={5000}
-                    value={formData.points}
-                    onChange={(e) => setFormData({ ...formData, points: parseInt(e.target.value, 10) || 500 })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-yellow font-bold focus:outline-none focus:border-cyber-yellow"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-dark-border">
+            <form onSubmit={handleUpdate}>
+              <ChallengeFormFields
+                formData={formData}
+                setFormData={setFormData}
+                liveNodes={liveNodes}
+                liveTemplates={liveTemplates}
+                liveStorages={liveStorages}
+                onRefreshProxmox={fetchChallenges}
+              />
+              <div className="flex items-center justify-end gap-3 pt-4 mt-4 border-t border-dark-border font-mono text-xs">
                 <button
                   type="button"
                   onClick={() => setEditingChallenge(null)}
@@ -1190,18 +1039,18 @@ export default function ChallengeManagementModal({
 
       {/* ===================== DELETE CONFIRMATION ===================== */}
       {deletingChallenge && (
-        <div className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4">
           <div className="bg-dark-card border border-cyber-red/50 rounded-lg max-w-sm w-full p-6 shadow-2xl">
             <h3 className="font-mono text-base font-bold text-cyber-red mb-2 flex items-center gap-2">
               ⚠ Konfirmo Fshirjen e Sfidës
             </h3>
             <p className="font-mono text-xs text-gray-300 mb-4 leading-relaxed">
               A jeni i sigurt që dëshironi të fshini sfidën{' '}
-              <span className="text-white font-bold">"{deletingChallenge.name}"</span>?
+              <span className="text-white font-bold">&quot;{deletingChallenge.name}&quot;</span>?
               <br />
               <br />
-              <span className="text-cyber-red font-semibold">Kujdes:</span> ChallengeHoste do të fshijë
-              gjithashtu çdo instancë të hapur të kësaj sfide nga Proxmox VE dhe nga baza e të dhënave.
+              <span className="text-cyber-red font-semibold">Kujdes:</span> ChallengeHoste do të
+              fshijë gjithashtu çdo instancë të hapur të kësaj sfide nga Proxmox VE dhe nga disku.
             </p>
 
             <div className="flex items-center justify-end gap-3">

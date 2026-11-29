@@ -21,6 +21,8 @@ export interface User {
   email: string;
   displayName: string;
   role: UserRole;
+  preferredNode?: string;
+  assignedNode?: string | null;
 }
 
 export interface AdminUser {
@@ -29,6 +31,8 @@ export interface AdminUser {
   email: string;
   displayName: string;
   role: UserRole;
+  preferredNode?: string;
+  assignedNode?: string | null;
   createdAt: string;
   updatedAt: string;
   instancesCount?: number;
@@ -61,6 +65,7 @@ export interface Challenge {
   points: number;
   runtimeType?: ChallengeRuntime;
   proxmoxNode?: string;
+  templateNode?: string | null;
   templateId?: number;
   cpuCores?: number;
   ramMB?: number;
@@ -86,6 +91,7 @@ export interface Instance {
   ipAddress?: string | null;
   connectionUrl?: string | null;
   internalPort?: number | null;
+  remoteNodeIp?: string | null;
   containerId?: string;
   containerName: string;
   subdomain: string;
@@ -100,6 +106,12 @@ export interface Instance {
     memoryLimitMB: number;
   } | null;
   challenge?: Challenge;
+  user?: {
+    id: string;
+    username: string;
+    displayName: string;
+    email?: string;
+  };
 }
 
 export interface AdminOverview {
@@ -130,4 +142,40 @@ export interface ProxmoxNode {
   id: string;
   name: string;
   status?: 'online' | 'offline';
+  cpuPercent?: number;
+  maxCpu?: number;
+  ramUsedMB?: number;
+  ramTotalMB?: number;
+  freeRamMB?: number;
+  diskUsedGB?: number;
+  diskTotalGB?: number;
+  freeDiskGB?: number;
+  activeLabs?: number;
+  activeGuests?: number;
+  preAssignedUsers?: number;
+  healthScore?: number;
+  isRecommended?: boolean;
+  reason?: string;
+}
+
+export interface PlacementRecommendation {
+  recommendedNode: string;
+  preferredNode: string;
+  source: string;
+  reason: string;
+  nodes: {
+    node: string;
+    status: string;
+    eligible: boolean;
+    score: number;
+    cpuPercent: number;
+    ramUsedMB: number;
+    ramTotalMB: number;
+    freeRamMB: number;
+    diskUsedGB: number;
+    diskTotalGB: number;
+    freeDiskGB: number;
+    activeCtfInstances: number;
+    reason: string;
+  }[];
 }

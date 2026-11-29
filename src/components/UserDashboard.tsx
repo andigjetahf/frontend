@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { Challenge, Instance } from '@/types';
+import type { Challenge, Instance, PlacementRecommendation } from '@/types';
 import {
   getChallenges,
   getMyInstance,
+  getPlacementRecommendation,
   startInstance,
   stopInstance,
   extendInstance,
@@ -37,6 +38,7 @@ function DifficultyBadge({ difficulty }: { difficulty: string }) {
 export default function UserDashboard() {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [instance, setInstance] = useState<Instance | null>(null);
+  const [placement, setPlacement] = useState<PlacementRecommendation | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -49,9 +51,14 @@ export default function UserDashboard() {
     if (!silent) setLoadingData(true);
     setError(null);
     try {
-      const [cList, inst] = await Promise.all([getChallenges(), getMyInstance()]);
+      const [cList, inst, rec] = await Promise.all([
+        getChallenges(),
+        getMyInstance(),
+        getPlacementRecommendation(),
+      ]);
       setChallenges(cList);
       setInstance(inst);
+      setPlacement(rec);
     } catch {
       if (!silent) setError('Failed to load data from backend.');
     } finally {
@@ -74,8 +81,13 @@ export default function UserDashboard() {
     try {
       const inst = await startInstance(challengeId);
       setInstance(inst);
-    } catch {
-      setError('Failed to start instance. Please try again.');
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.details ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'Failed to start instance. Please try again.';
+      setError(msg);
     } finally {
       setStarting(false);
       setSelectedChallenge(null);
@@ -88,8 +100,8 @@ export default function UserDashboard() {
     try {
       await stopInstance();
       await fetchData(true);
-    } catch {
-      setError('Failed to stop instance.');
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Failed to stop instance.');
     } finally {
       setStopping(false);
     }
@@ -101,8 +113,8 @@ export default function UserDashboard() {
     try {
       const updated = await extendInstance();
       setInstance(updated);
-    } catch {
-      setError('Failed to extend instance.');
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Failed to extend instance.');
     } finally {
       setExtending(false);
     }
@@ -136,6 +148,22 @@ export default function UserDashboard() {
         </div>
       )}
 
+      {/* Pre-determined Node Banner from Core-Backend */}
+      {placement && (
+        <div className="border border-cyber-cyan/30 bg-dark-card rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 font-mono text-xs">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-cyber-green animate-pulse" />
+            <span className="text-gray-400 uppercase tracking-wider">
+              Nyja Proxmox e Parapërcaktuar për Ju:
+            </span>
+            <span className="px-2 py-0.5 rounded border border-cyber-cyan/50 bg-cyber-cyan/10 text-cyber-cyan font-bold">
+              {placement.recommendedNode}
+            </span>
+          </div>
+          <span className="text-gray-500 text-[11px]">{placement.reason}</span>
+        </div>
+      )}
+
       {/* Active instance section */}
       {hasActiveInstance && instance ? (
         <section>
@@ -149,7 +177,7 @@ export default function UserDashboard() {
                 Provisioning your environment...
               </p>
               <p className="font-mono text-gray-500 text-xs">
-                This may take 30–60 seconds
+                ChallengeHoste po klonon dhe starton laboratorin në Proxmox (15–45 sekonda)
               </p>
             </div>
           ) : (
@@ -200,10 +228,22 @@ export default function UserDashboard() {
                     </p>
                   </div>
 
-                  {/* Points */}
-                  <div className="flex items-center justify-between pt-1">
+                  {/* Specs + Points */}
+                  <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
                     <span className="font-mono text-cyber-green text-sm font-bold">
                       {ch.points} pts
+                    </span>
+                    <span className="font-mono text-[10px] text-gray-400 border border-dark-border rounded px-2 py-0.5 bg-dark-bg">
+                      {ch.runtimeType === 'PROXMOX_VM'
+                        ? 'VM'
+                        : ch.runtimeType === 'DOCKER'
+                        ? 'Docker'
+                        : 'LXC'}{' '}
+                      ·{' '}
+                      {ch.proxmoxNode === 'AUTO' && placement
+                        ? `AUTO (${placement.recommendedNode})`
+                        : ch.proxmoxNode || 'pms1'}{' '}
+                      · {ch.cpuCores || 1}C/{ch.ramMB || 1024}MB · {ch.connectionType || 'HTTP'}
                     </span>
                   </div>
 
@@ -221,7 +261,7 @@ export default function UserDashboard() {
                     )}
                   >
                     {starting && selectedChallenge === ch.id
-                      ? '[ LAUNCHING... ]'
+                      ? '[ LAUNCHING IN PROXMOX... ]'
                       : '[ START ENVIRONMENT ]'}
                   </button>
                 </div>
