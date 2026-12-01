@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 
 function getInitials(name?: string, username?: string): string {
@@ -23,8 +24,8 @@ export default function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Brand Logo */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#0B253A] flex items-center justify-center shadow-sm">
+          <Link href="/" className="flex items-center gap-3 group">
+            <div className="w-9 h-9 rounded-xl bg-[#0B253A] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
               <svg className="w-5 h-5 text-[#00B55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3.5v5c0 4.5-3 8.5-7 9.5-4-1-7-5-7-9.5v-5L12 3z" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 12.5l1.8 1.8 3.7-3.8" />
@@ -43,7 +44,7 @@ export default function Navbar() {
                 Virtual Cybersecurity Lab Environment
               </span>
             </div>
-          </div>
+          </Link>
 
           {/* Right controls */}
           <div className="flex items-center gap-3 sm:gap-4">

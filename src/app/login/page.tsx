@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { login as authLogin, changePassword } from '@/lib/authApi';
@@ -126,8 +127,8 @@ export default function LoginPage() {
       {/* Left Brand / NetAcad Showcase Panel */}
       <div className="lg:w-[46%] netacad-hero-pattern text-white flex flex-col justify-between p-8 sm:p-12 lg:p-14 relative overflow-hidden">
         {/* Top Brand */}
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur border border-white/20 flex items-center justify-center">
+        <Link href="/" className="relative z-10 flex items-center gap-3 w-fit group">
+          <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur border border-white/20 flex items-center justify-center group-hover:scale-105 transition-transform">
             <svg className="w-6 h-6 text-[#00B55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3.5v5c0 4.5-3 8.5-7 9.5-4-1-7-5-7-9.5v-5L12 3z" />
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 12.5l1.8 1.8 3.7-3.8" />
@@ -139,7 +140,7 @@ export default function LoginPage() {
               Academy
             </span>
           </div>
-        </div>
+        </Link>
 
         {/* Middle Showcase Copy */}
         <div className="relative z-10 my-10 lg:my-0 space-y-6 max-w-lg">
@@ -349,9 +350,12 @@ export default function LoginPage() {
             )}
           </div>
 
-          <p className="text-center text-xs text-slate-500">
-            Aksesi i paautorizuar është i ndaluar dhe monitorohet.
-          </p>
+          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+            <Link href="/" className="font-semibold text-[#005073] hover:text-[#007B3D] hover:underline">
+              ← Kthehu te Faqja Kryesore
+            </Link>
+            <span>Aksesi monitorohet.</span>
+          </div>
         </div>
       </div>
     </div>
