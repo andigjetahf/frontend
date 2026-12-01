@@ -8,37 +8,21 @@ import type { AuthStatus } from '@/types';
 
 type LoginPhase = 'login' | 'must-change-password';
 
-function TerminalLine({ text, blink = false }: { text: string; blink?: boolean }) {
-  return (
-    <div className="font-mono text-xs text-gray-500 flex items-center gap-1">
-      <span className="text-cyber-green">$</span>
-      <span>{text}</span>
-      {blink && (
-        <span className="inline-block w-2 h-3 bg-cyber-green animate-pulse ml-0.5" />
-      )}
-    </div>
-  );
-}
-
 function StatusBanner({ status, message }: { status: AuthStatus; message: string }) {
   const styles: Partial<Record<AuthStatus, string>> = {
-    INVALID_CREDENTIALS: 'border-cyber-red/50 bg-cyber-red/10 text-cyber-red',
-    ACCOUNT_LOCKED: 'border-cyber-red/50 bg-cyber-red/10 text-cyber-red',
-    ACCOUNT_EXPIRED: 'border-yellow-500/50 bg-yellow-500/10 text-yellow-400',
-    UNAUTHORIZED_GROUP: 'border-cyber-red/50 bg-cyber-red/10 text-cyber-red font-semibold',
-    SERVICE_ERROR: 'border-orange-500/50 bg-orange-500/10 text-orange-400',
+    INVALID_CREDENTIALS: 'border-rose-200 bg-rose-50 text-rose-800',
+    ACCOUNT_LOCKED: 'border-rose-200 bg-rose-50 text-rose-800',
+    ACCOUNT_EXPIRED: 'border-amber-200 bg-amber-50 text-amber-800',
+    UNAUTHORIZED_GROUP: 'border-rose-200 bg-rose-50 text-rose-800 font-semibold',
+    SERVICE_ERROR: 'border-orange-200 bg-orange-50 text-orange-800',
   };
-  const icon: Partial<Record<AuthStatus, string>> = {
-    INVALID_CREDENTIALS: '✗',
-    ACCOUNT_LOCKED: '🔒',
-    ACCOUNT_EXPIRED: '⚠',
-    UNAUTHORIZED_GROUP: '⛔',
-    SERVICE_ERROR: '⚡',
-  };
-  const cls = styles[status] ?? 'border-gray-700 bg-gray-800 text-gray-300';
+  const cls = styles[status] ?? 'border-slate-200 bg-slate-50 text-slate-700';
   return (
-    <div className={`border rounded px-3 py-2 font-mono text-xs ${cls}`}>
-      {icon[status] ?? '!'} {message}
+    <div className={`border rounded-xl px-4 py-3 text-xs leading-relaxed flex items-start gap-2.5 ${cls}`}>
+      <svg className="w-4 h-4 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      <span>{message}</span>
     </div>
   );
 }
@@ -50,6 +34,7 @@ export default function LoginPage() {
   const [phase, setPhase] = useState<LoginPhase>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [mustChangeToken, setMustChangeToken] = useState('');
@@ -58,7 +43,6 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Redirect if already logged in
   useEffect(() => {
     if (!isLoading && user) {
       router.replace('/dashboard');
@@ -87,7 +71,7 @@ export default function LoginPage() {
     }
 
     setErrorStatus(response.status as AuthStatus);
-    setErrorMsg(response.message || 'Authentication failed.');
+    setErrorMsg(response.message || 'Autentikimi dështoi. Kontrollo kredencialet.');
     setLoading(false);
   };
 
@@ -99,12 +83,12 @@ export default function LoginPage() {
 
     if (newPassword !== confirmPassword) {
       setErrorStatus('SERVICE_ERROR');
-      setErrorMsg('Passwords do not match.');
+      setErrorMsg('Fjalëkalimet nuk përputhen.');
       return;
     }
     if (newPassword.length < 10) {
       setErrorStatus('SERVICE_ERROR');
-      setErrorMsg('New password must be at least 10 characters.');
+      setErrorMsg('Fjalëkalimi i ri duhet të ketë të paktën 10 karaktere.');
       return;
     }
 
@@ -113,227 +97,263 @@ export default function LoginPage() {
     setLoading(false);
 
     if (result.success) {
-      setSuccessMsg('Password changed! Logging you in...');
-      // Re-login with new password
+      setSuccessMsg('Fjalëkalimi u ndryshua me sukses! Po identifikoheni...');
       const response = await authLogin(username.trim(), newPassword);
       if (response.status === 'SUCCESS' && response.token) {
         ctxLogin(response.token);
         router.replace('/dashboard');
       } else {
-        setSuccessMsg('Password changed. Please log in.');
+        setSuccessMsg('Fjalëkalimi u ndryshua. Ju lutem hyni përsëri.');
         setPhase('login');
         setPassword('');
       }
     } else {
       setErrorStatus('SERVICE_ERROR');
-      setErrorMsg(result.message || 'Failed to change password.');
+      setErrorMsg(result.message || 'Ndryshimi i fjalëkalimit dështoi.');
     }
   };
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-dark-bg">
-        <div className="w-6 h-6 border-2 border-cyber-green border-t-transparent rounded-full animate-spin" />
+      <div className="flex items-center justify-center min-h-screen bg-[#F4F7FA]">
+        <div className="w-9 h-9 border-[3px] border-[#007B3D] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-dark-bg flex flex-col items-center justify-center px-4">
-      {/* Scan-line overlay */}
-      <div className="fixed inset-0 pointer-events-none scanlines opacity-5 z-0" />
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F4F7FA]">
+      {/* Left Brand / NetAcad Showcase Panel */}
+      <div className="lg:w-[46%] netacad-hero-pattern text-white flex flex-col justify-between p-8 sm:p-12 lg:p-14 relative overflow-hidden">
+        {/* Top Brand */}
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur border border-white/20 flex items-center justify-center">
+            <svg className="w-6 h-6 text-[#00B55E]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l7 3.5v5c0 4.5-3 8.5-7 9.5-4-1-7-5-7-9.5v-5L12 3z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 12.5l1.8 1.8 3.7-3.8" />
+            </svg>
+          </div>
+          <div>
+            <span className="font-bold text-xl tracking-tight text-white">CyberRange</span>
+            <span className="ml-2 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#007B3D] text-white">
+              Academy
+            </span>
+          </div>
+        </div>
 
-      <div className="relative z-10 w-full max-w-sm space-y-6">
-        {/* Header */}
-        <div className="text-center space-y-1">
-          <h1 className="font-mono text-3xl font-bold text-cyber-green tracking-tight glow-green">
-            ⚡ CyberRange
+        {/* Middle Showcase Copy */}
+        <div className="relative z-10 my-10 lg:my-0 space-y-6 max-w-lg">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide uppercase px-3 py-1 rounded-full bg-white/10 text-[#38BDF8] border border-white/15">
+            <span className="w-2 h-2 rounded-full bg-[#00B55E]" />
+            Datacenter CHF1 · Praktikë në Kohë Reale
+          </div>
+
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
+            Mëso Sigurinë Kibernetike duke Praktikuar.
           </h1>
-          <p className="font-mono text-xs text-gray-500 tracking-widest uppercase">
-            CTF Training Platform
+
+          <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
+            Platforma interaktive e laboratorëve CTF me makina virtuale dhe kontejnerë të dedikuar
+            në klasterin Proxmox VE me High Availability.
           </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            {[
+              { title: 'Laboratorë të Dedikuar', desc: 'LXC & QEMU VM me IP të vetën në rrjet' },
+              { title: 'High Availability (HA)', desc: 'Balancim inteligjent mes pms1, pms2, pms3' },
+              { title: 'Active Directory SSO', desc: 'Autentikim i sigurt LDAP / TLS' },
+              { title: 'Mjedise Web & SSH', desc: 'Akses i menjëhershëm me 1 klikim' },
+            ].map((item) => (
+              <div
+                key={item.title}
+                className="rounded-xl bg-white/5 border border-white/10 p-3.5 backdrop-blur-sm"
+              >
+                <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <span className="text-[#00B55E]">✓</span> {item.title}
+                </div>
+                <p className="text-[11px] text-slate-300 mt-1">{item.desc}</p>
+              </div>
+            ))}
+          </div>
         </div>
 
-        {/* Terminal log lines */}
-        <div className="border border-dark-border bg-dark-card rounded p-3 space-y-1">
-          <TerminalLine text="Connecting to AD broker..." />
-          <TerminalLine text="LDAP/TLS handshake OK" />
-          <TerminalLine text="Awaiting credentials..." blink={!loading} />
-          {loading && <TerminalLine text="Authenticating..." blink />}
+        {/* Bottom Status */}
+        <div className="relative z-10 hidden lg:flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
+          <span>Active Directory Broker · LDAP/TLS</span>
+          <span className="font-mono text-slate-300">CHF1 Cluster Ready</span>
         </div>
+      </div>
 
-        {/* Form box */}
-        <div className="border border-dark-border bg-dark-card rounded-lg p-6 space-y-4">
-          {phase === 'login' ? (
-            <>
-              <h2 className="font-mono text-xs text-cyber-cyan uppercase tracking-widest">
-                // Authentication Required
-              </h2>
-
-              {errorStatus && errorMsg && (
-                <StatusBanner status={errorStatus} message={errorMsg} />
-              )}
-              {successMsg && (
-                <div className="border border-cyber-green/40 bg-cyber-green/10 text-cyber-green font-mono text-xs rounded px-3 py-2">
-                  ✓ {successMsg}
-                </div>
-              )}
-
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="font-mono text-xs text-gray-500 uppercase tracking-wider">
-                    Username
-                  </label>
-                  <input
-                    type="text"
-                    autoComplete="username"
-                    autoFocus
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className="
-                      w-full bg-black border border-dark-border rounded px-3 py-2
-                      font-mono text-sm text-gray-200
-                      focus:outline-none focus:border-cyber-green/60 focus:ring-1 focus:ring-cyber-green/20
-                      transition-colors
-                    "
-                    placeholder="domain\\username"
-                  />
+      {/* Right Sign-In Form Panel */}
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-md space-y-6">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-academy-lg p-7 sm:p-9 space-y-6">
+            {phase === 'login' ? (
+              <>
+                <div className="space-y-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#007B3D]">
+                    Hyrja e Përdoruesit
+                  </span>
+                  <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                    Identifikohu në CyberRange
+                  </h2>
+                  <p className="text-sm text-slate-500">
+                    Përdor llogarinë tënde të shkollës / Active Directory.
+                  </p>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-mono text-xs text-gray-500 uppercase tracking-wider">
-                    Password
-                  </label>
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="
-                      w-full bg-black border border-dark-border rounded px-3 py-2
-                      font-mono text-sm text-gray-200
-                      focus:outline-none focus:border-cyber-green/60 focus:ring-1 focus:ring-cyber-green/20
-                      transition-colors
-                    "
-                    placeholder="••••••••••"
-                  />
-                </div>
+                {errorStatus && errorMsg && (
+                  <StatusBanner status={errorStatus} message={errorMsg} />
+                )}
+                {successMsg && (
+                  <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs rounded-xl px-4 py-3 font-medium">
+                    ✓ {successMsg}
+                  </div>
+                )}
 
-                <button
-                  type="submit"
-                  disabled={loading || !username || !password}
-                  className="
-                    w-full font-mono text-xs uppercase tracking-widest py-2.5 rounded border
-                    border-cyber-green/60 text-cyber-green
-                    hover:bg-cyber-green hover:text-dark-bg
-                    disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-cyber-green
-                    transition-all duration-150
-                  "
-                >
-                  {loading ? '[ AUTHENTICATING... ]' : '[ AUTHENTICATE ]'}
-                </button>
-              </form>
-            </>
-          ) : (
-            <>
-              <h2 className="font-mono text-xs text-yellow-400 uppercase tracking-widest">
-                // Password Change Required
-              </h2>
-              <p className="font-mono text-xs text-gray-400">
-                Your AD account requires a password change before you can continue.
-                Choose a strong password (min 10 characters).
-              </p>
+                <form onSubmit={handleLogin} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Username / Përdoruesi
+                    </label>
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      autoFocus
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-[#007B3D] focus:ring-2 focus:ring-[#007B3D]/15 transition-all"
+                      placeholder="p.sh. andigjeta ose domain\\username"
+                    />
+                  </div>
 
-              {errorStatus && errorMsg && (
-                <StatusBanner status={errorStatus} message={errorMsg} />
-              )}
-              {successMsg && (
-                <div className="border border-cyber-green/40 bg-cyber-green/10 text-cyber-green font-mono text-xs rounded px-3 py-2">
-                  ✓ {successMsg}
-                </div>
-              )}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Fjalëkalimi
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 pr-10 text-sm text-slate-900 placeholder-slate-400 focus:border-[#007B3D] focus:ring-2 focus:ring-[#007B3D]/15 transition-all"
+                        placeholder="••••••••••"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((s) => !s)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500 hover:text-slate-700"
+                      >
+                        {showPassword ? 'Fshih' : 'Shfaq'}
+                      </button>
+                    </div>
+                  </div>
 
-              <form onSubmit={handleChangePassword} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="font-mono text-xs text-gray-500 uppercase tracking-wider">
-                    New Password
-                  </label>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    autoFocus
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="
-                      w-full bg-black border border-dark-border rounded px-3 py-2
-                      font-mono text-sm text-gray-200
-                      focus:outline-none focus:border-yellow-500/60 focus:ring-1 focus:ring-yellow-500/20
-                      transition-colors
-                    "
-                    placeholder="Min 10 characters"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-mono text-xs text-gray-500 uppercase tracking-wider">
-                    Confirm New Password
-                  </label>
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="
-                      w-full bg-black border border-dark-border rounded px-3 py-2
-                      font-mono text-sm text-gray-200
-                      focus:outline-none focus:border-yellow-500/60 focus:ring-1 focus:ring-yellow-500/20
-                      transition-colors
-                    "
-                    placeholder="••••••••••"
-                  />
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => { setPhase('login'); setNewPassword(''); setConfirmPassword(''); }}
-                    className="
-                      flex-1 font-mono text-xs uppercase tracking-widest py-2 rounded border
-                      border-dark-border text-gray-500 hover:border-gray-500 hover:text-gray-300
-                      transition-all duration-150
-                    "
-                  >
-                    ← Back
-                  </button>
                   <button
                     type="submit"
-                    disabled={loading || !newPassword || !confirmPassword}
-                    className="
-                      flex-1 font-mono text-xs uppercase tracking-widest py-2 rounded border
-                      border-yellow-500/60 text-yellow-400
-                      hover:bg-yellow-500 hover:text-dark-bg
-                      disabled:opacity-40 disabled:cursor-not-allowed
-                      transition-all duration-150
-                    "
+                    disabled={loading || !username || !password}
+                    className="w-full bg-[#007B3D] hover:bg-[#006632] text-white font-semibold text-sm py-3 rounded-xl shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                   >
-                    {loading ? '[ CHANGING... ]' : '[ SET PASSWORD ]'}
+                    {loading ? (
+                      <>
+                        <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <span>Po verifikohet...</span>
+                      </>
+                    ) : (
+                      <span>Hyr në Platformë →</span>
+                    )}
                   </button>
+                </form>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1.5">
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                    Kërkohet Ndryshimi i Fjalëkalimit
+                  </span>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Vendos Fjalëkalim të Ri
+                  </h2>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Llogaria juaj Active Directory kërkon vendosjen e një fjalëkalimi të ri
+                    (minimumi 10 karaktere) para se të vazhdoni.
+                  </p>
                 </div>
-              </form>
-            </>
-          )}
-        </div>
 
-        {/* Footer */}
-        <p className="text-center font-mono text-xs text-gray-700">
-          Unauthorized access is prohibited and monitored.
-        </p>
+                {errorStatus && errorMsg && (
+                  <StatusBanner status={errorStatus} message={errorMsg} />
+                )}
+                {successMsg && (
+                  <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs rounded-xl px-4 py-3 font-medium">
+                    ✓ {successMsg}
+                  </div>
+                )}
+
+                <form onSubmit={handleChangePassword} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Fjalëkalimi i Ri
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      autoFocus
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-[#007B3D] focus:ring-2 focus:ring-[#007B3D]/15"
+                      placeholder="Min 10 karaktere"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Konfirmo Fjalëkalimin e Ri
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-[#007B3D] focus:ring-2 focus:ring-[#007B3D]/15"
+                      placeholder="••••••••••"
+                    />
+                  </div>
+
+                  <div className="flex gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhase('login');
+                        setNewPassword('');
+                        setConfirmPassword('');
+                      }}
+                      className="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors"
+                    >
+                      ← Kthehu
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loading || !newPassword || !confirmPassword}
+                      className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs disabled:opacity-50 transition-colors"
+                    >
+                      {loading ? 'Po ruhet...' : 'Ruaj Fjalëkalimin'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+
+          <p className="text-center text-xs text-slate-500">
+            Aksesi i paautorizuar është i ndaluar dhe monitorohet.
+          </p>
+        </div>
       </div>
     </div>
   );
 }
-

@@ -19,14 +19,13 @@ export default function HomePage() {
   }, [user, isLoading, router]);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-dark-bg">
+    <div className="flex items-center justify-center min-h-screen bg-[#F4F7FA]">
       <div className="flex flex-col items-center gap-4">
-        <div className="w-8 h-8 border-2 border-cyber-green border-t-transparent rounded-full animate-spin" />
-        <span className="font-mono text-cyber-green text-sm animate-pulse">
-          Initializing...
+        <div className="w-10 h-10 border-[3px] border-[#007B3D] border-t-transparent rounded-full animate-spin" />
+        <span className="text-sm font-medium text-slate-600">
+          Duke ngarkuar CyberRange Academy...
         </span>
       </div>
     </div>
   );
 }
-

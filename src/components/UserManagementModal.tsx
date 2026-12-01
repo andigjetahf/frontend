@@ -124,7 +124,9 @@ export default function UserManagementModal({
       await updateAdminUser(userId, { preferredNode: nextNode });
       await fetchUsers();
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Dështoi përditësimi i nyjes Proxmox për përdoruesin.');
+      setError(
+        err?.response?.data?.error || 'Dështoi përditësimi i nyjes Proxmox për përdoruesin.'
+      );
     }
   };
 
@@ -159,55 +161,53 @@ export default function UserManagementModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-dark-bg border border-cyber-cyan/40 rounded-xl shadow-[0_0_50px_rgba(0,255,200,0.15)] w-full max-w-6xl my-8 flex flex-col overflow-hidden max-h-[90vh]">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-6xl my-8 flex flex-col overflow-hidden max-h-[90vh]">
         {/* Header */}
-        <div className="px-6 py-4 bg-dark-card border-b border-dark-border flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#0B253A] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="font-mono text-xs px-2 py-0.5 rounded border border-cyber-cyan/50 text-cyber-cyan bg-cyber-cyan/10">
-              USER DIRECTORY
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#049FD9] text-white uppercase tracking-wider">
+              User Directory
             </span>
             <div>
-              <h2 className="font-mono text-lg font-bold text-gray-100 flex items-center gap-2">
-                ▶ Drejtoriumi i Përdoruesve & Parapërcaktimi Proxmox
-              </h2>
-              <p className="font-mono text-xs text-gray-400">
-                Core-Backend parapërcakton nyjen optimale (pms1 / pms2 / pms3) për çdo përdorues
+              <h2 className="text-lg font-bold">Drejtoriumi i Përdoruesve &amp; Parapërcaktimi Proxmox</h2>
+              <p className="text-xs text-slate-300">
+                Core-Backend parapërcakton nyjen optimale (pms1 / pms2 / pms3) për çdo student
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="font-mono text-xs text-gray-400 hover:text-cyber-red transition-colors px-3 py-1.5 rounded border border-dark-border hover:border-cyber-red/50 uppercase"
+            className="text-xs font-semibold text-slate-300 hover:text-white px-3 py-1.5 rounded-lg border border-white/20 hover:bg-white/10 transition-colors"
           >
-            [ MBYLL ✕ ]
+            ✕ Mbyll
           </button>
         </div>
 
         {/* Toolbar */}
-        <div className="p-4 bg-dark-bg/60 border-b border-dark-border flex flex-col md:flex-row gap-3 items-center justify-between">
-          <div className="flex items-center gap-3 w-full md:w-auto flex-1">
+        <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row gap-3 items-center justify-between">
+          <div className="flex items-center gap-3 w-full md:w-auto flex-1 flex-wrap">
             <input
               type="text"
               placeholder="Filtro sipas username, emrit, email ose nyjes..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="bg-dark-card border border-dark-border rounded px-3 py-2 font-mono text-xs text-gray-200 placeholder-gray-500 w-full max-w-md focus:outline-none focus:border-cyber-cyan transition-colors"
+              className="bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 w-full max-w-md focus:border-[#007B3D] focus:ring-2 focus:ring-[#007B3D]/15"
             />
 
-            <div className="flex items-center border border-dark-border rounded overflow-hidden">
+            <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden">
               {(['ALL', 'ADMIN', 'USER'] as const).map((r) => (
                 <button
                   key={r}
                   onClick={() => setRoleFilter(r)}
                   className={clsx(
-                    'font-mono text-xs px-3 py-1.5 uppercase transition-colors',
+                    'text-xs font-semibold px-3 py-1.5 transition-colors',
                     roleFilter === r
-                      ? 'bg-cyber-cyan/20 text-cyber-cyan font-bold'
-                      : 'text-gray-400 hover:text-gray-200'
+                      ? 'bg-[#0B253A] text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
                   )}
                 >
-                  {r === 'ALL' ? 'TË GJITHË' : r}
+                  {r === 'ALL' ? 'Të Gjithë' : r}
                 </button>
               ))}
             </div>
@@ -217,28 +217,28 @@ export default function UserManagementModal({
             <button
               onClick={handleRebalanceAll}
               disabled={rebalancing}
-              className="font-mono text-xs text-cyber-cyan hover:bg-cyber-cyan hover:text-dark-bg transition-colors px-3 py-2 rounded border border-cyber-cyan/40 uppercase font-bold disabled:opacity-50"
+              className="text-xs font-semibold text-[#005073] bg-sky-50 hover:bg-[#005073] hover:text-white transition-colors px-3 py-2 rounded-xl border border-sky-200 disabled:opacity-50"
             >
-              {rebalancing ? 'Duke rillogaritur...' : '⚖ RILLOGARIT NYJET (AUTO)'}
+              {rebalancing ? 'Duke rillogaritur...' : '⚖ Rillogarit Nyjet (AUTO)'}
             </button>
             <button
               onClick={() => fetchUsers()}
-              className="font-mono text-xs text-gray-400 hover:text-cyber-cyan transition-colors px-3 py-2 rounded border border-dark-border hover:border-cyber-cyan/40 uppercase"
+              className="text-xs font-semibold text-slate-600 hover:text-[#005073] bg-white px-3 py-2 rounded-xl border border-slate-200 transition-colors"
             >
-              [ ↻ RIFRESKO ]
+              ↻ Rifresko
             </button>
             <button
               onClick={openAdd}
-              className="font-mono text-xs font-bold text-dark-bg bg-cyber-green hover:bg-cyber-green/90 transition-all px-4 py-2 rounded uppercase shadow-[0_0_15px_rgba(0,255,100,0.3)]"
+              className="text-xs font-bold text-white bg-[#007B3D] hover:bg-[#006632] transition-all px-4 py-2 rounded-xl shadow-sm"
             >
-              + SHTO PËRDORUES
+              + Shto Përdorues
             </button>
           </div>
         </div>
 
-        {/* Error message */}
+        {/* Error */}
         {error && (
-          <div className="mx-6 mt-4 p-3 border border-cyber-red/40 bg-cyber-red/10 rounded font-mono text-cyber-red text-xs">
+          <div className="mx-6 mt-4 p-3 border border-rose-200 bg-rose-50 rounded-xl text-rose-800 text-xs">
             ⚠ {error}
           </div>
         )}
@@ -247,152 +247,152 @@ export default function UserManagementModal({
         <div className="flex-1 overflow-y-auto p-6">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
-              <div className="w-8 h-8 border-2 border-cyber-cyan border-t-transparent rounded-full animate-spin" />
-              <span className="font-mono text-xs text-cyber-cyan animate-pulse">
+              <div className="w-8 h-8 border-[3px] border-[#005073] border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs font-medium text-slate-500">
                 Po ngarkohen të dhënat e përdoruesve...
               </span>
             </div>
           ) : filteredUsers.length === 0 ? (
-            <div className="text-center py-16 border border-dashed border-dark-border rounded-lg">
-              <p className="font-mono text-gray-500 text-sm mb-2">
+            <div className="text-center py-16 border border-dashed border-slate-300 rounded-2xl">
+              <p className="text-slate-500 text-sm mb-2">
                 Nuk u gjet asnjë përdorues me këtë filtër.
               </p>
               <button
                 onClick={openAdd}
-                className="font-mono text-xs text-cyber-cyan hover:underline uppercase"
+                className="text-xs font-semibold text-[#007B3D] hover:underline"
               >
-                Krijo një përdorues të ri tani
+                + Krijo një përdorues të ri tani
               </button>
             </div>
           ) : (
-            <div className="border border-dark-border rounded-lg overflow-hidden">
-              <table className="w-full text-left">
-                <thead className="bg-dark-card border-b border-dark-border">
-                  <tr>
-                    {[
-                      'Përdoruesi',
-                      'Email',
-                      'Roli',
-                      'Nyja Proxmox (Pre-caktuar)',
-                      'Pikët',
-                      'Instanca',
-                      'Regjistruar',
-                      'Veprime',
-                    ].map((h) => (
-                      <th
-                        key={h}
-                        className="font-mono text-xs text-gray-500 uppercase tracking-widest px-4 py-3"
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-dark-border">
-                  {filteredUsers.map((u) => (
-                    <tr
-                      key={u.id}
-                      className="hover:bg-dark-hover transition-colors font-mono text-xs"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="font-bold text-gray-200">{u.displayName}</div>
-                        <div className="text-gray-500 text-[11px]">@{u.username}</div>
-                      </td>
-                      <td className="px-4 py-3 text-gray-300">{u.email}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={clsx(
-                            'px-2 py-0.5 rounded text-[10px] font-bold uppercase border',
-                            u.role === 'ADMIN'
-                              ? 'border-cyber-cyan/50 text-cyber-cyan bg-cyber-cyan/10'
-                              : 'border-cyber-green/50 text-cyber-green bg-cyber-green/10'
-                          )}
+            <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-academy-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      {[
+                        'Përdoruesi',
+                        'Email',
+                        'Roli',
+                        'Nyja Proxmox (Pre-caktuar)',
+                        'Pikët',
+                        'Instanca',
+                        'Regjistruar',
+                        'Veprime',
+                      ].map((h) => (
+                        <th
+                          key={h}
+                          className="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-4 py-3"
                         >
-                          {u.role}
-                        </span>
-                      </td>
-                      {/* Pre-assigned Proxmox node */}
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <select
-                            value={u.preferredNode || 'AUTO'}
-                            onChange={(e) => handleChangePreferredNode(u.id, e.target.value)}
-                            className="bg-dark-bg border border-dark-border rounded px-2 py-1 text-[11px] text-cyber-cyan font-bold focus:outline-none focus:border-cyber-cyan"
-                          >
-                            <option value="AUTO">AUTO (Best Node)</option>
-                            <option value="pms1">pms1 (Pinned)</option>
-                            <option value="pms2">pms2 (Pinned)</option>
-                            <option value="pms3">pms3 (Pinned)</option>
-                          </select>
-                          {u.assignedNode && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyber-green/10 border border-cyber-green/40 text-cyber-green font-bold">
-                              ➔ {u.assignedNode}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="font-bold text-cyber-yellow text-sm">
-                          {u.totalPoints ?? 0}
-                        </span>
-                        <span className="text-gray-500 text-[10px] ml-1">pts</span>
-                      </td>
-                      <td className="px-4 py-3 text-gray-400">{u.instancesCount ?? 0}</td>
-                      <td className="px-4 py-3 text-gray-300 tabular-nums">
-                        {formatAlbanianDate(u.createdAt)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          onClick={() => setDeletingUser(u)}
-                          className="px-2.5 py-1 rounded border border-cyber-red/40 text-cyber-red hover:bg-cyber-red hover:text-dark-bg transition-colors"
-                        >
-                          [ FSHIJ ]
-                        </button>
-                      </td>
+                          {h}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredUsers.map((u) => (
+                      <tr key={u.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{u.displayName}</div>
+                          <div className="font-mono text-slate-500 text-[11px]">@{u.username}</div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">{u.email}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={clsx(
+                              'px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border',
+                              u.role === 'ADMIN'
+                                ? 'border-sky-200 text-[#005073] bg-sky-50'
+                                : 'border-emerald-200 text-[#007B3D] bg-emerald-50'
+                            )}
+                          >
+                            {u.role}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <select
+                              value={u.preferredNode || 'AUTO'}
+                              onChange={(e) => handleChangePreferredNode(u.id, e.target.value)}
+                              className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-[#005073] font-semibold focus:border-[#007B3D]"
+                            >
+                              <option value="AUTO">AUTO (Best Node)</option>
+                              <option value="pms1">pms1 (Pinned)</option>
+                              <option value="pms2">pms2 (Pinned)</option>
+                              <option value="pms3">pms3 (Pinned)</option>
+                            </select>
+                            {u.assignedNode && (
+                              <span className="font-mono px-2 py-0.5 rounded-md text-[10px] bg-emerald-50 border border-emerald-200 text-[#007B3D] font-bold">
+                                ➔ {u.assignedNode}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-bold text-[#007B3D] text-sm">
+                            {u.totalPoints ?? 0}
+                          </span>
+                          <span className="text-slate-500 text-[10px] ml-1">pts</span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700 font-medium">
+                          {u.instancesCount ?? 0}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-500 tabular-nums">
+                          {formatAlbanianDate(u.createdAt)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => setDeletingUser(u)}
+                            className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-semibold transition-colors"
+                          >
+                            Fshij
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-dark-card border-t border-dark-border flex items-center justify-between font-mono text-xs text-gray-500">
-          <span>Shfaqur: {filteredUsers.length} nga {users.length} përdorues gjithsej</span>
+        <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <span>
+            Shfaqur: {filteredUsers.length} nga {users.length} përdorues gjithsej
+          </span>
           <span>Parapërcaktimi: Core-Backend zgjedh pms1 / pms2 / pms3 me ngarkesë optimale</span>
         </div>
       </div>
 
-      {/* ===================== SHTO PËRDORUES ===================== */}
+      {/* ADD USER MODAL */}
       {isAddOpen && (
-        <div className="fixed inset-0 z-[60] bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-dark-card border border-cyber-green/40 rounded-lg max-w-md w-full p-6 shadow-2xl">
-            <h3 className="font-mono text-base font-bold text-cyber-green mb-4 flex items-center gap-2">
-              ▶ Shto Përdorues të Ri në Platformë
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h3 className="text-lg font-bold text-slate-900 mb-4">
+              Shto Përdorues të Ri në Platformë
             </h3>
             {formError && (
-              <div className="mb-4 p-2.5 border border-cyber-red/40 bg-cyber-red/10 rounded font-mono text-cyber-red text-xs">
+              <div className="mb-4 p-3 border border-rose-200 bg-rose-50 rounded-xl text-rose-800 text-xs">
                 ⚠ {formError}
               </div>
             )}
-            <form onSubmit={handleCreate} className="space-y-4 font-mono text-xs">
+            <form onSubmit={handleCreate} className="space-y-4 text-xs">
               <div>
-                <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                  Username *
-                </label>
+                <label className="block font-semibold text-slate-700 mb-1">Username *</label>
                 <input
                   type="text"
                   required
                   placeholder="p.sh. agjeta"
                   value={formData.username}
                   onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                  className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-green"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
                 />
               </div>
 
               <div>
-                <label className="block text-gray-400 uppercase tracking-widest mb-1">
+                <label className="block font-semibold text-slate-700 mb-1">
                   Emri i Plotë (Display Name) *
                 </label>
                 <input
@@ -401,33 +401,29 @@ export default function UserManagementModal({
                   placeholder="p.sh. Andi Gjeta"
                   value={formData.displayName}
                   onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
-                  className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-green"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
                 />
               </div>
 
               <div>
-                <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                  Email *
-                </label>
+                <label className="block font-semibold text-slate-700 mb-1">Email *</label>
                 <input
                   type="email"
                   required
                   placeholder="p.sh. andigjeta@harryfultz.local"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-green"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Roli
-                  </label>
+                  <label className="block font-semibold text-slate-700 mb-1">Roli</label>
                   <select
                     value={formData.role}
                     onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-gray-200 focus:outline-none focus:border-cyber-green"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
                   >
                     <option value="USER">USER (Student)</option>
                     <option value="ADMIN">ADMIN</option>
@@ -435,13 +431,11 @@ export default function UserManagementModal({
                 </div>
 
                 <div>
-                  <label className="block text-gray-400 uppercase tracking-widest mb-1">
-                    Nyja Proxmox
-                  </label>
+                  <label className="block font-semibold text-slate-700 mb-1">Nyja Proxmox</label>
                   <select
                     value={formData.preferredNode}
                     onChange={(e) => setFormData({ ...formData, preferredNode: e.target.value })}
-                    className="w-full bg-dark-bg border border-dark-border rounded px-3 py-2 text-cyber-cyan font-bold focus:outline-none focus:border-cyber-cyan"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-[#005073] font-bold focus:border-[#007B3D]"
                   >
                     <option value="AUTO">AUTO (Best Node)</option>
                     <option value="pms1">pms1</option>
@@ -451,18 +445,18 @@ export default function UserManagementModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setIsAddOpen(false)}
-                  className="px-3 py-2 border border-dark-border rounded text-gray-400 hover:text-gray-200 uppercase"
+                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
                 >
                   Anulo
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="px-4 py-2 bg-cyber-green text-dark-bg font-bold rounded uppercase hover:bg-cyber-green/90 disabled:opacity-50"
+                  className="px-5 py-2 bg-[#007B3D] hover:bg-[#006632] text-white font-bold rounded-xl disabled:opacity-50"
                 >
                   {actionLoading ? 'Duke krijuar...' : 'Krijo Përdorues'}
                 </button>
@@ -472,28 +466,29 @@ export default function UserManagementModal({
         </div>
       )}
 
-      {/* ===================== KONFIRMIMI I FSHIRJES ===================== */}
+      {/* DELETE CONFIRMATION */}
       {deletingUser && (
-        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4">
-          <div className="bg-dark-card border border-cyber-red/50 rounded-lg max-w-sm w-full p-6 shadow-2xl">
-            <h3 className="font-mono text-base font-bold text-cyber-red mb-2 flex items-center gap-2">
-              ⚠ Konfirmo Fshirjen
-            </h3>
-            <p className="font-mono text-xs text-gray-300 mb-4 leading-relaxed">
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 className="text-base font-bold text-rose-700 mb-2">⚠ Konfirmo Fshirjen</h3>
+            <p className="text-xs text-slate-600 mb-5 leading-relaxed">
               A jeni i sigurt që dëshironi të fshini përdoruesin{' '}
-              <span className="text-white font-bold">&quot;{deletingUser.displayName}&quot;</span> (
-              <span className="text-cyber-cyan">@{deletingUser.username}</span>)?
+              <span className="text-slate-900 font-bold">
+                &quot;{deletingUser.displayName}&quot;
+              </span>{' '}
+              (<span className="font-mono text-[#005073]">@{deletingUser.username}</span>)?
               <br />
               <br />
-              <span className="text-cyber-red font-semibold">Kujdes:</span> Të gjitha instancat,
-              përgjigjet e sfidave dhe të dhënat e sesioneve të këtij përdoruesi do të fshihen përfundimisht.
+              <span className="text-rose-700 font-semibold">Kujdes:</span> Të gjitha instancat,
+              përgjigjet e sfidave dhe të dhënat e sesioneve të këtij përdoruesi do të fshihen
+              përfundimisht.
             </p>
 
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex items-center justify-end gap-3 text-xs">
               <button
                 type="button"
                 onClick={() => setDeletingUser(null)}
-                className="px-3 py-2 border border-dark-border rounded text-gray-400 hover:text-gray-200 uppercase font-mono text-xs"
+                className="px-3.5 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
               >
                 Anulo
               </button>
@@ -501,7 +496,7 @@ export default function UserManagementModal({
                 type="button"
                 disabled={actionLoading}
                 onClick={handleDelete}
-                className="px-4 py-2 bg-cyber-red text-dark-bg font-bold rounded uppercase hover:bg-cyber-red/90 disabled:opacity-50 font-mono text-xs"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl disabled:opacity-50"
               >
                 {actionLoading ? 'Duke fshirë...' : 'Fshij Përdoruesin'}
               </button>

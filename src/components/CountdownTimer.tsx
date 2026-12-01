@@ -18,31 +18,23 @@ export default function CountdownTimer({ expiresAt, onExpired }: Props) {
 
   const barColor =
     percentLeft > 50
-      ? 'bg-cyber-green'
+      ? 'bg-[#007B3D]'
       : percentLeft > 20
-      ? 'bg-cyber-yellow'
-      : 'bg-cyber-red';
+      ? 'bg-amber-500'
+      : 'bg-rose-600';
 
   const textColor =
     percentLeft > 50
-      ? 'text-cyber-green'
+      ? 'text-[#007B3D]'
       : percentLeft > 20
-      ? 'text-cyber-yellow'
-      : 'text-cyber-red';
-
-  const glowColor =
-    percentLeft > 50
-      ? 'shadow-cyber'
-      : percentLeft > 20
-      ? 'shadow-[0_0_10px_rgba(255,215,0,0.4)]'
-      : 'shadow-cyber-red';
+      ? 'text-amber-600'
+      : 'text-rose-600';
 
   return (
-    <div className="flex flex-col gap-1.5 w-full">
-      {/* Time display */}
+    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col gap-2 w-full">
       <div className="flex items-center justify-between">
-        <span className="font-mono text-xs text-gray-500 uppercase tracking-widest">
-          Time Remaining
+        <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
+          Koha e Mbetur e Sesionit
         </span>
         <span
           className={clsx(
@@ -51,26 +43,21 @@ export default function CountdownTimer({ expiresAt, onExpired }: Props) {
             isExpired && 'animate-pulse'
           )}
         >
-          {isExpired ? 'EXPIRED' : timeLeft}
+          {isExpired ? 'SKADUAR' : timeLeft}
         </span>
       </div>
 
-      {/* Progress bar */}
-      <div className="w-full h-2 bg-dark-border rounded-full overflow-hidden">
+      <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
         <div
-          className={clsx(
-            'h-full rounded-full transition-all duration-1000 ease-linear',
-            barColor,
-            glowColor
-          )}
+          className={clsx('h-full rounded-full transition-all duration-1000 ease-linear', barColor)}
           style={{ width: `${percentLeft}%` }}
         />
       </div>
 
-      {/* Percent label */}
-      <div className="flex items-center justify-end">
-        <span className={clsx('font-mono text-xs', textColor)}>
-          {Math.round(percentLeft)}% left
+      <div className="flex items-center justify-between text-[11px] text-slate-500">
+        <span>Auto-cleanup aktiv pas skadimit</span>
+        <span className={clsx('font-semibold', textColor)}>
+          {Math.round(percentLeft)}% mbetur
         </span>
       </div>
     </div>

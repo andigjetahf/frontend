@@ -14,7 +14,7 @@ import UserManagementModal from './UserManagementModal';
 import ChallengeManagementModal from './ChallengeManagementModal';
 import clsx from 'clsx';
 
-const POLL_INTERVAL_MS = 15_000;
+const POLL_INTERVAL_MS = 10_000;
 
 function StatCard({
   label,
@@ -25,15 +25,35 @@ function StatCard({
 }: {
   label: string;
   value: number | string;
-  accent?: 'green' | 'cyan' | 'red' | 'yellow';
+  accent?: 'green' | 'blue' | 'red' | 'amber';
   onClick?: () => void;
   badge?: string;
 }) {
-  const color = {
-    green: 'text-cyber-green border-cyber-green/30 hover:border-cyber-green/60',
-    cyan: 'text-cyber-cyan border-cyber-cyan/30 hover:border-cyber-cyan/60',
-    red: 'text-cyber-red border-cyber-red/30 hover:border-cyber-red/60',
-    yellow: 'text-cyber-yellow border-cyber-yellow/30 hover:border-cyber-yellow/60',
+  const styles = {
+    green: {
+      border: 'border-slate-200 hover:border-[#007B3D]/60',
+      top: 'bg-[#007B3D]',
+      text: 'text-[#007B3D]',
+      pill: 'bg-emerald-50 text-[#007B3D] border-emerald-200 group-hover:bg-[#007B3D] group-hover:text-white',
+    },
+    blue: {
+      border: 'border-slate-200 hover:border-[#049FD9]/60',
+      top: 'bg-[#049FD9]',
+      text: 'text-[#005073]',
+      pill: 'bg-sky-50 text-[#005073] border-sky-200 group-hover:bg-[#049FD9] group-hover:text-white',
+    },
+    amber: {
+      border: 'border-slate-200 hover:border-amber-400',
+      top: 'bg-amber-500',
+      text: 'text-amber-600',
+      pill: 'bg-amber-50 text-amber-700 border-amber-200 group-hover:bg-amber-500 group-hover:text-white',
+    },
+    red: {
+      border: 'border-slate-200 hover:border-rose-400',
+      top: 'bg-rose-600',
+      text: 'text-rose-600',
+      pill: 'bg-rose-50 text-rose-700 border-rose-200 group-hover:bg-rose-600 group-hover:text-white',
+    },
   }[accent];
 
   return (
@@ -52,38 +72,46 @@ function StatCard({
           : undefined
       }
       className={clsx(
-        'border bg-dark-card rounded-lg p-4 transition-all duration-150',
-        color,
-        onClick && 'cursor-pointer hover:scale-[1.02] shadow-[0_0_20px_rgba(0,0,0,0.4)] group'
+        'bg-white border rounded-2xl overflow-hidden shadow-academy-sm transition-all duration-150',
+        styles.border,
+        onClick && 'cursor-pointer hover:shadow-academy-md hover:-translate-y-0.5 group'
       )}
     >
-      <div className="flex items-center justify-between mb-1">
-        <p className="font-mono text-xs text-gray-500 uppercase tracking-widest">{label}</p>
-        {badge && (
-          <span className="font-mono text-[10px] text-cyber-cyan border border-cyber-cyan/40 px-1.5 py-0.5 rounded bg-cyber-cyan/10 group-hover:bg-cyber-cyan group-hover:text-dark-bg transition-colors">
-            {badge}
-          </span>
-        )}
+      <div className={clsx('h-1 w-full', styles.top)} />
+      <div className="p-5">
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{label}</p>
+          {badge && (
+            <span
+              className={clsx(
+                'text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors',
+                styles.pill
+              )}
+            >
+              {badge}
+            </span>
+          )}
+        </div>
+        <p className={clsx('text-3xl font-extrabold tracking-tight', styles.text)}>{value}</p>
       </div>
-      <p className={clsx('font-mono text-3xl font-bold', color.split(' ')[0])}>{value}</p>
     </div>
   );
 }
 
 function InstanceStatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
-    RUNNING: 'text-cyber-green border-cyber-green/40',
-    PROVISIONING: 'text-cyber-cyan border-cyber-cyan/40 animate-pulse',
-    STOPPING: 'text-cyber-yellow border-cyber-yellow/40 animate-pulse',
-    STOPPED: 'text-gray-500 border-gray-600',
-    EXPIRED: 'text-cyber-red border-cyber-red/40',
-    FAILED: 'text-cyber-red border-cyber-red/40',
+    RUNNING: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    PROVISIONING: 'bg-sky-50 text-sky-700 border-sky-200 animate-pulse',
+    STOPPING: 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse',
+    STOPPED: 'bg-slate-100 text-slate-600 border-slate-200',
+    EXPIRED: 'bg-rose-50 text-rose-700 border-rose-200',
+    FAILED: 'bg-rose-50 text-rose-700 border-rose-200',
   };
   return (
     <span
       className={clsx(
-        'font-mono text-xs border rounded px-2 py-0.5 uppercase',
-        map[status] ?? 'text-gray-400 border-gray-600'
+        'text-[11px] font-bold border rounded-full px-2.5 py-0.5 uppercase inline-flex items-center gap-1',
+        map[status] ?? 'bg-slate-100 text-slate-600 border-slate-200'
       )}
     >
       {status}
@@ -118,7 +146,7 @@ export default function AdminDashboard() {
       setScoreboard(sb);
       setNodes(proxNodes);
     } catch {
-      if (!silent) setError('Failed to fetch admin telemetry.');
+      if (!silent) setError('Dështoi marrja e telemetrisë administrative.');
     } finally {
       if (!silent) setLoading(false);
     }
@@ -138,7 +166,7 @@ export default function AdminDashboard() {
       await killInstance(id);
       await fetchAll(true);
     } catch {
-      setError(`Failed to delete instance ${id}.`);
+      setError(`Dështoi fshirja e instancës ${id}.`);
     } finally {
       setKilling(null);
     }
@@ -146,10 +174,10 @@ export default function AdminDashboard() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <div className="w-8 h-8 border-2 border-cyber-cyan border-t-transparent rounded-full animate-spin" />
-        <span className="font-mono text-cyber-cyan text-sm animate-pulse">
-          Loading admin panel...
+      <div className="flex flex-col items-center justify-center h-72 gap-4">
+        <div className="w-10 h-10 border-[3px] border-[#005073] border-t-transparent rounded-full animate-spin" />
+        <span className="text-sm font-medium text-slate-600">
+          Po ngarkohet paneli i administratorit...
         </span>
       </div>
     );
@@ -159,77 +187,100 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8">
+      {/* NetAcad Instructor / Admin Hero Header */}
+      <section className="netacad-hero-pattern rounded-2xl p-6 sm:p-8 text-white shadow-academy-lg">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#38BDF8]">
+              <span className="w-2 h-2 rounded-full bg-[#00B55E]" />
+              Instructor &amp; Infrastructure Console
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              Menaxhimi i CyberRange Academy
+            </h1>
+            <p className="text-sm text-slate-300 max-w-2xl">
+              Kontrollo kapacitetin e klasterit Proxmox Datacenter (CHF1), shto sfida me
+              specifikime hardware dhe administro studentët e sesionet aktive.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              onClick={() => setChallengeModalOpen(true)}
+              className="inline-flex items-center gap-2 text-xs font-bold bg-[#007B3D] hover:bg-[#006632] text-white px-4 py-3 rounded-xl shadow-sm transition-all"
+            >
+              <span>⚙</span>
+              <span>Menaxho Sfidat (Challenges)</span>
+            </button>
+            <button
+              onClick={() => setUserModalOpen(true)}
+              className="inline-flex items-center gap-2 text-xs font-bold bg-white text-[#0B253A] hover:bg-slate-100 px-4 py-3 rounded-xl shadow-sm transition-all"
+            >
+              <span>👤</span>
+              <span>Menaxho Përdoruesit</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Error */}
       {error && (
-        <div className="border border-cyber-red/40 bg-cyber-red/10 rounded p-3 font-mono text-cyber-red text-sm">
+        <div className="border border-rose-200 bg-rose-50 rounded-xl p-4 text-rose-800 text-sm">
           ⚠ {error}
         </div>
       )}
 
-      {/* Overview cards */}
+      {/* Overview KPI Cards */}
       {overview && (
         <section>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-            <h2 className="font-mono text-cyber-cyan text-xs uppercase tracking-widest">
-              ▶ System Overview
-            </h2>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={() => setChallengeModalOpen(true)}
-                className="font-mono text-xs text-cyber-yellow border border-cyber-yellow/50 bg-cyber-yellow/10 hover:bg-cyber-yellow hover:text-dark-bg px-3 py-1.5 rounded transition-all duration-150 uppercase tracking-widest font-bold"
-              >
-                ⚙ Menaxho Sfidat (Challenges)
-              </button>
-              <button
-                onClick={() => setUserModalOpen(true)}
-                className="font-mono text-xs text-cyber-green border border-cyber-green/50 bg-cyber-green/10 hover:bg-cyber-green hover:text-dark-bg px-3 py-1.5 rounded transition-all duration-150 uppercase tracking-widest font-bold"
-              >
-                👤 Menaxho Përdoruesit
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              label="Total Users"
+              label="Përdoruesit Gjithsej"
               value={overview.totalUsers}
               accent="green"
-              badge="[ MANAGE ]"
+              badge="Menaxho →"
               onClick={() => setUserModalOpen(true)}
             />
-            <StatCard label="Active Instances" value={overview.activeInstances} accent="cyan" />
+            <StatCard label="Instanca Aktive" value={overview.activeInstances} accent="blue" />
             <StatCard
-              label="Challenges"
+              label="Sfidat (Challenges)"
               value={overview.challengesCount}
-              accent="yellow"
-              badge="[ MANAGE ]"
+              accent="amber"
+              badge="Menaxho →"
               onClick={() => setChallengeModalOpen(true)}
             />
-            <StatCard label="Recent Submissions" value={overview.recentSubmissions} accent="green" />
+            <StatCard
+              label="Zgjidhje të Fundit"
+              value={overview.recentSubmissions}
+              accent="green"
+            />
           </div>
         </section>
       )}
 
       {/* Proxmox Datacenter Cluster (CHF1) Live Node Placement Telemetry */}
       {nodes.length > 0 && (
-        <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-mono text-cyber-cyan text-xs uppercase tracking-widest">
-              ▶ Proxmox Datacenter (CHF1) — Kapaciteti i Nyjeve & Parapërcaktimi
+        <section className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-slate-900">
+              Proxmox Datacenter (CHF1) — Kapaciteti i Nyjeve &amp; Parapërcaktimi
             </h2>
-            <span className="font-mono text-[11px] text-gray-500">
+            <span className="font-mono text-xs text-slate-500 bg-white border border-slate-200 px-3 py-1 rounded-full">
               ChallengeHoste (192.168.200.15)
             </span>
           </div>
+
           {nodes.some((n) => n.telemetryLive === false) && (
-            <div className="mb-3 border border-cyber-yellow/50 bg-cyber-yellow/10 rounded px-3 py-2 font-mono text-xs text-cyber-yellow">
-              ⚠ Telemetria live e Proxmox nuk po merret nga Container 119 (ChallengeHoste). Kontrollo kredencialet / rrjetin në{' '}
-              <span className="font-bold">/root/challenge-host/.env</span>:{' '}
-              <span className="text-gray-200">
+            <div className="border border-amber-300 bg-amber-50 rounded-xl px-4 py-3 text-xs text-amber-900">
+              <strong className="font-bold">⚠ Vërejtje:</strong> Telemetria live e Proxmox nuk po
+              merret nga Container 119 (ChallengeHoste). Kontrollo kredencialet / rrjetin në{' '}
+              <span className="font-mono font-bold">/root/challenge-host/.env</span>:{' '}
+              <span>
                 {nodes.find((n) => n.telemetryError)?.telemetryError || 'Proxmox API unreachable'}
               </span>
             </div>
           )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {nodes.map((node) => {
               const isOnline = node.status === 'online';
@@ -237,54 +288,59 @@ export default function AdminDashboard() {
                 <div
                   key={node.id}
                   className={clsx(
-                    'border rounded-lg p-4 bg-dark-card font-mono text-xs space-y-2',
+                    'bg-white border rounded-2xl p-5 shadow-academy-sm space-y-4 transition-all',
                     node.isRecommended
-                      ? 'border-cyber-green/60 shadow-[0_0_20px_rgba(0,255,150,0.12)]'
+                      ? 'border-[#007B3D] ring-2 ring-[#007B3D]/15'
                       : isOnline
-                      ? 'border-dark-border'
-                      : 'border-cyber-red/50 opacity-75'
+                      ? 'border-slate-200'
+                      : 'border-rose-200 bg-rose-50/30 opacity-80'
                   )}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
                       <span
                         className={clsx(
-                          'w-2 h-2 rounded-full',
-                          isOnline ? 'bg-cyber-green' : 'bg-cyber-red'
+                          'w-2.5 h-2.5 rounded-full',
+                          isOnline ? 'bg-[#007B3D]' : 'bg-rose-500'
                         )}
                       />
-                      <span className="font-bold text-sm text-gray-100">{node.id}</span>
+                      <span className="font-bold text-base text-slate-900">{node.id}</span>
                       {node.isRecommended && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyber-green/20 text-cyber-green border border-cyber-green/40 font-bold">
-                          ★ OPTIMAL
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-[#007B3D] border border-emerald-200 font-bold uppercase">
+                          ★ Optimal
+                        </span>
+                      )}
+                      {!isOnline && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 font-bold uppercase">
+                          Offline
                         </span>
                       )}
                     </div>
                     {node.healthScore !== undefined && (
-                      <span className="text-cyber-cyan font-bold">
+                      <span className="text-xs font-bold text-[#005073] bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">
                         Score: {node.healthScore}/100
                       </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
-                    <div className="bg-dark-bg border border-dark-border rounded p-2">
-                      <span className="text-gray-500 block">CPU</span>
-                      <span className="text-gray-200 font-bold">
+                  <div className="grid grid-cols-3 gap-2.5 text-xs">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <span className="text-slate-500 text-[11px] block">CPU</span>
+                      <span className="text-slate-900 font-bold font-mono">
                         {node.cpuPercent !== undefined ? `${node.cpuPercent}%` : '—'}
                       </span>
                     </div>
-                    <div className="bg-dark-bg border border-dark-border rounded p-2">
-                      <span className="text-gray-500 block">RAM i Lirë</span>
-                      <span className="text-gray-200 font-bold">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <span className="text-slate-500 text-[11px] block">RAM i Lirë</span>
+                      <span className="text-slate-900 font-bold font-mono">
                         {node.freeRamMB !== undefined
                           ? `${(node.freeRamMB / 1024).toFixed(1)} GB`
                           : '—'}
                       </span>
                     </div>
-                    <div className="bg-dark-bg border border-dark-border rounded p-2">
-                      <span className="text-gray-500 block">Lab / Përd.</span>
-                      <span className="text-cyber-yellow font-bold">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <span className="text-slate-500 text-[11px] block">Lab / Përd.</span>
+                      <span className="text-[#007B3D] font-bold font-mono">
                         {node.activeLabs ?? 0} / {node.preAssignedUsers ?? 0}
                       </span>
                     </div>
@@ -296,120 +352,120 @@ export default function AdminDashboard() {
         </section>
       )}
 
-      {/* Instances table */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-mono text-cyber-cyan text-xs uppercase tracking-widest">
-            ▶ All Instances
-          </h2>
+      {/* Active Instances Table */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-900">Të Gjitha Instancat Aktive</h2>
           <button
             onClick={() => fetchAll()}
-            className="font-mono text-xs text-gray-500 hover:text-cyber-cyan transition-colors uppercase tracking-widest"
+            className="text-xs font-semibold text-slate-600 hover:text-[#007B3D] bg-white border border-slate-200 px-3 py-1.5 rounded-lg shadow-sm transition-colors"
           >
-            [ REFRESH ]
+            ↻ Rifresko
           </button>
         </div>
 
-        <div className="border border-dark-border rounded-lg overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-academy-sm">
           <div className="overflow-x-auto">
             <table className="w-full text-left">
-              <thead className="bg-dark-card border-b border-dark-border">
+              <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
-                  {['User', 'Challenge', 'Runtime / Node', 'Status', 'CPU / RAM', 'Expires', 'Actions'].map(
-                    (h) => (
-                      <th
-                        key={h}
-                        className="font-mono text-xs text-gray-500 uppercase tracking-widest px-4 py-3"
-                      >
-                        {h}
-                      </th>
-                    )
-                  )}
+                  {[
+                    'Studenti',
+                    'Sfida',
+                    'Runtime / Nyja',
+                    'Statusi',
+                    'Detaje / Burime',
+                    'Skadon më',
+                    'Veprime',
+                  ].map((h) => (
+                    <th
+                      key={h}
+                      className="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-5 py-3.5"
+                    >
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100 text-sm">
                 {safeInstances.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={7}
-                      className="font-mono text-gray-600 text-sm text-center px-4 py-8"
-                    >
-                      No active instances.
+                    <td colSpan={7} className="text-slate-500 text-sm text-center px-5 py-10">
+                      Nuk ka asnjë instancë aktive aktualisht.
                     </td>
                   </tr>
                 ) : (
                   safeInstances.map((inst) => (
-                    <tr
-                      key={inst.id}
-                      className="border-b border-dark-border hover:bg-dark-hover transition-colors duration-100"
-                    >
-                      <td className="font-mono text-gray-300 text-sm px-4 py-3">
-                        {inst.user?.displayName || inst.user?.username || `${inst.userId.slice(0, 8)}…`}
+                    <tr key={inst.id} className="hover:bg-slate-50 transition-colors">
+                      <td className="px-5 py-3.5 font-semibold text-slate-900">
+                        {inst.user?.displayName ||
+                          inst.user?.username ||
+                          `${inst.userId.slice(0, 8)}…`}
                       </td>
-                      <td className="font-mono text-gray-300 text-sm px-4 py-3">
+                      <td className="px-5 py-3.5 text-slate-700 font-medium">
                         {inst.challenge?.name ?? inst.challengeId.slice(0, 8)}
                       </td>
-                      <td className="font-mono text-xs px-4 py-3">
+                      <td className="px-5 py-3.5 font-mono text-xs">
                         {inst.vmid ? (
                           <div>
-                            <span className="text-cyber-yellow font-bold">
+                            <span className="text-[#005073] font-bold">
                               {inst.proxmoxNode || 'pms1'} · VMID {inst.vmid}
                             </span>
                             {inst.ipAddress && (
-                              <span className="text-gray-500 block">{inst.ipAddress}</span>
+                              <span className="text-slate-500 block">{inst.ipAddress}</span>
                             )}
                           </div>
                         ) : (
-                          <span className="text-cyber-cyan">Docker @192.168.200.15</span>
+                          <span className="text-sky-700 font-semibold">Docker @192.168.200.15</span>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-5 py-3.5">
                         <InstanceStatusBadge status={inst.status} />
                       </td>
-                      <td className="font-mono text-xs px-4 py-3">
+                      <td className="px-5 py-3.5 font-mono text-xs">
                         {inst.stats ? (
                           <div>
                             <span
                               className={clsx(
                                 'font-bold mr-2',
                                 inst.stats.cpuPercent > 80
-                                  ? 'text-cyber-red'
+                                  ? 'text-rose-600'
                                   : inst.stats.cpuPercent > 50
-                                  ? 'text-cyber-yellow'
-                                  : 'text-cyber-green'
+                                  ? 'text-amber-600'
+                                  : 'text-[#007B3D]'
                               )}
                             >
                               {inst.stats.cpuPercent.toFixed(1)}%
                             </span>
-                            <span className="text-cyber-cyan">
+                            <span className="text-[#005073]">
                               {inst.stats.memoryMB}/{inst.stats.memoryLimitMB}MB
                             </span>
                           </div>
                         ) : (
-                          <span className="text-gray-500">
+                          <span className="text-slate-600 max-w-xs truncate block">
                             {inst.connectionUrl || inst.hostUrl || 'Proxmox VE'}
                           </span>
                         )}
                       </td>
-                      <td className="font-mono text-xs text-gray-400 px-4 py-3 tabular-nums">
+                      <td className="px-5 py-3.5 font-mono text-xs text-slate-500 tabular-nums">
                         {new Date(inst.expiresAt).toLocaleTimeString()}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-5 py-3.5">
                         <button
                           onClick={() => handleKill(inst.id)}
                           disabled={killing === inst.id}
                           className={clsx(
-                            'font-mono text-xs uppercase tracking-widest px-3 py-1 rounded border transition-all duration-150',
+                            'text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors',
                             killing === inst.id
-                              ? 'border-dark-border text-gray-600 cursor-not-allowed'
-                              : 'border-cyber-red/40 text-cyber-red hover:bg-cyber-red hover:text-dark-bg'
+                              ? 'border-slate-200 text-slate-400 cursor-not-allowed'
+                              : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white'
                           )}
                         >
                           {killing === inst.id
                             ? '...'
                             : inst.status === 'RUNNING' || inst.status === 'PROVISIONING'
-                            ? '[ KILL ]'
-                            : '[ DELETE ]'}
+                            ? 'Ndalo & Fshij'
+                            : 'Fshij'}
                         </button>
                       </td>
                     </tr>
@@ -422,21 +478,17 @@ export default function AdminDashboard() {
       </section>
 
       {/* Scoreboard */}
-      <section>
-        <h2 className="font-mono text-cyber-cyan text-xs uppercase tracking-widest mb-3">
-          ▶ Scoreboard
-        </h2>
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold text-slate-900">Renditja e Studentëve (Leaderboard)</h2>
         <Scoreboard entries={scoreboard} />
       </section>
 
-      {/* User Management Modal */}
       <UserManagementModal
         isOpen={userModalOpen}
         onClose={() => setUserModalOpen(false)}
         onUserCountChanged={() => fetchAll(true)}
       />
 
-      {/* Challenge Management Modal */}
       <ChallengeManagementModal
         isOpen={challengeModalOpen}
         onClose={() => setChallengeModalOpen(false)}
