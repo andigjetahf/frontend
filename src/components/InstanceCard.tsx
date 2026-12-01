@@ -122,9 +122,14 @@ export default function InstanceCard({
                 : 'Target URL / Lidhja HTTP'}
             </p>
             {instance.vmid && (
-              <span className="font-mono text-[10px] text-cyber-yellow border border-cyber-yellow/40 px-2 py-0.5 rounded bg-cyber-yellow/10">
-                PROXMOX [{instance.proxmoxNode || 'pms1'}] · VMID: {instance.vmid}
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[10px] text-cyber-yellow border border-cyber-yellow/40 px-2 py-0.5 rounded bg-cyber-yellow/10">
+                  PROXMOX [{instance.proxmoxNode || 'pms1'}] · VMID: {instance.vmid}
+                </span>
+                <span className="font-mono text-[10px] text-cyber-green border border-cyber-green/40 px-1.5 py-0.5 rounded bg-cyber-green/10 font-bold">
+                  HA ACTIVE
+                </span>
+              </div>
             )}
           </div>
           {isSshOrTcp ? (

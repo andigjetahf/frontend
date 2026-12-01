@@ -61,21 +61,35 @@ export async function getPlacementRecommendation(): Promise<PlacementRecommendat
   }
 }
 
-export async function getMyInstance(): Promise<Instance | null> {
+export async function getMyInstanceStatus(): Promise<{
+  instance: Instance | null;
+  lastError: string | null;
+}> {
   try {
     const response = await backendApi.get<any>('/api/instances/me');
-    if (!response.data) return null;
+    if (!response.data) return { instance: null, lastError: null };
     const data = response.data;
     if (data.instance) {
-      return { ...data.instance, stats: data.stats ?? null };
+      return {
+        instance: { ...data.instance, stats: data.stats ?? null },
+        lastError: null,
+      };
     }
-    return data;
+    return {
+      instance: null,
+      lastError: data.lastError ?? null,
+    };
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 404) {
-      return null;
+      return { instance: null, lastError: null };
     }
     throw error;
   }
+}
+
+export async function getMyInstance(): Promise<Instance | null> {
+  const res = await getMyInstanceStatus();
+  return res.instance;
 }
 
 export async function startInstance(challengeId: string): Promise<Instance> {

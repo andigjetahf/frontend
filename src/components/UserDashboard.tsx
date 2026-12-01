@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Challenge, Instance, PlacementRecommendation } from '@/types';
 import {
   getChallenges,
-  getMyInstance,
+  getMyInstanceStatus,
   getPlacementRecommendation,
   startInstance,
   stopInstance,
@@ -13,7 +13,8 @@ import {
 import InstanceCard from './InstanceCard';
 import clsx from 'clsx';
 
-const POLL_INTERVAL_MS = 10_000;
+const FAST_POLL_INTERVAL_MS = 4_000;
+const NORMAL_POLL_INTERVAL_MS = 10_000;
 
 function DifficultyBadge({ difficulty }: { difficulty: string }) {
   const styles: Record<string, string> = {
@@ -49,16 +50,19 @@ export default function UserDashboard() {
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoadingData(true);
-    setError(null);
+    if (!silent) setError(null);
     try {
-      const [cList, inst, rec] = await Promise.all([
+      const [cList, instStatus, rec] = await Promise.all([
         getChallenges(),
-        getMyInstance(),
+        getMyInstanceStatus(),
         getPlacementRecommendation(),
       ]);
       setChallenges(cList);
-      setInstance(inst);
+      setInstance(instStatus.instance);
       setPlacement(rec);
+      if (instStatus.lastError && !instStatus.instance) {
+        setError(instStatus.lastError);
+      }
     } catch {
       if (!silent) setError('Failed to load data from backend.');
     } finally {
@@ -68,11 +72,16 @@ export default function UserDashboard() {
 
   useEffect(() => {
     fetchData();
-    pollRef.current = setInterval(() => fetchData(true), POLL_INTERVAL_MS);
+  }, [fetchData]);
+
+  useEffect(() => {
+    const intervalMs =
+      instance?.status === 'PROVISIONING' ? FAST_POLL_INTERVAL_MS : NORMAL_POLL_INTERVAL_MS;
+    pollRef.current = setInterval(() => fetchData(true), intervalMs);
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [fetchData]);
+  }, [fetchData, instance?.status]);
 
   const handleStart = async (challengeId: string) => {
     setStarting(true);
@@ -171,14 +180,35 @@ export default function UserDashboard() {
             ▶ Active Environment
           </h2>
           {instance.status === 'PROVISIONING' ? (
-            <div className="border border-cyber-cyan/30 bg-dark-card rounded-lg p-6 flex flex-col items-center gap-4">
+            <div className="border border-cyber-cyan/40 bg-dark-card rounded-lg p-6 flex flex-col items-center gap-4 text-center">
               <div className="w-10 h-10 border-2 border-cyber-cyan border-t-transparent rounded-full animate-spin" />
-              <p className="font-mono text-cyber-cyan text-sm animate-pulse">
-                Provisioning your environment...
+              <div className="space-y-1">
+                <p className="font-mono text-cyber-cyan text-sm font-bold animate-pulse">
+                  Duke krijuar, startuar &amp; konfiguruar HA në Proxmox...
+                </p>
+                {instance.vmid && (
+                  <p className="font-mono text-[11px] text-cyber-yellow">
+                    PROXMOX [{instance.proxmoxNode || 'pms1'}] · VMID: {instance.vmid}
+                  </p>
+                )}
+              </div>
+              {instance.connectionUrl && (
+                <div className="w-full max-w-xl bg-dark-bg border border-dark-border rounded px-3 py-2 font-mono text-xs text-gray-200">
+                  {instance.connectionUrl}
+                </div>
+              )}
+              <p className="font-mono text-gray-500 text-xs max-w-xl leading-relaxed">
+                Klonimi në servera me performancë të ulët mund të zgjasë 15–30 minuta. Nuk ka më timeout:
+                sapo të përfundojë klonimi, makina do të startohet automatikisht, do të futet në High Availability (HA)
+                dhe do t&apos;ju shfaqet IP-ja këtu.
               </p>
-              <p className="font-mono text-gray-500 text-xs">
-                ChallengeHoste po klonon dhe starton laboratorin në Proxmox (15–45 sekonda)
-              </p>
+              <button
+                onClick={handleStop}
+                disabled={stopping}
+                className="font-mono text-xs uppercase tracking-widest px-4 py-1.5 rounded border border-cyber-red/50 text-cyber-red hover:bg-cyber-red hover:text-dark-bg transition-all"
+              >
+                {stopping ? '[ DUKE ANULUAR... ]' : '[ ANULO / STOP ]'}
+              </button>
             </div>
           ) : (
             <InstanceCard
