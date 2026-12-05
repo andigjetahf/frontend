@@ -6,11 +6,25 @@ import clsx from 'clsx';
 
 interface Props {
   expiresAt: string;
+  startedAt?: string | null;
+  serverNow?: string | null;
+  ttlMinutes?: number;
   onExpired?: () => void;
 }
 
-export default function CountdownTimer({ expiresAt, onExpired }: Props) {
-  const { timeLeft, isExpired, percentLeft } = useCountdown(expiresAt);
+export default function CountdownTimer({
+  expiresAt,
+  startedAt,
+  serverNow,
+  ttlMinutes,
+  onExpired,
+}: Props) {
+  const { timeLeft, isExpired, percentLeft } = useCountdown(
+    expiresAt,
+    startedAt,
+    serverNow,
+    ttlMinutes
+  );
 
   useEffect(() => {
     if (isExpired && onExpired) onExpired();

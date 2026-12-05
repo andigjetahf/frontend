@@ -1,16 +1,34 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import type { AdminChallenge, ChallengeRuntime, ConnectionType, ProxmoxNode } from '@/types';
+import type {
+  AdminChallenge,
+  AutoCheckConfig,
+  AutoCheckType,
+  ChallengeBackupSnapshot,
+  ChallengeLink,
+  ChallengeRestoreMode,
+  ChallengeRestoreResponse,
+  ChallengeRuntime,
+  ConnectionType,
+  ProxmoxNode,
+  VerificationType,
+} from '@/types';
 import {
   getAdminChallenges,
   createAdminChallenge,
   updateAdminChallenge,
   deleteAdminChallenge,
+  downloadChallengesBackupCsv,
+  getChallengeBackupSnapshots,
+  restoreChallengesFromCsv,
   getProxmoxNodes,
   getProxmoxTemplates,
   getProxmoxStorages,
 } from '@/lib/backendApi';
+import { DIFFICULTY_LEVELS, normalizeDifficultyOption } from '@/lib/difficulty';
+import { getSafeChallengeLinks, validateChallengeLinksForForm } from '@/lib/challengeLinks';
+import { formatVerificationTypeLabel } from '@/lib/formatHistory';
 import clsx from 'clsx';
 
 interface ChallengeManagementModalProps {
@@ -26,6 +44,7 @@ interface ChallengeFormData {
   category: string;
   difficulty: string;
   points: number;
+  isEnabled: boolean;
   runtimeType: ChallengeRuntime;
   proxmoxNode: string;
   templateNode: string;
@@ -37,6 +56,14 @@ interface ChallengeFormData {
   connectionType: ConnectionType;
   dockerImage: string;
   internalPort: number;
+  links: ChallengeLink[];
+  verificationType: VerificationType;
+  flag: string;
+  dynamicFlag: boolean;
+  flagCaseSensitive: boolean;
+  autoCheckType: AutoCheckType;
+  autoCheckConfig: AutoCheckConfig;
+  manualInstructions: string;
 }
 
 function ChallengeFormFields({
@@ -493,26 +520,559 @@ function ChallengeFormFields({
             onChange={(e) => setFormData({ ...formData, difficulty: e.target.value })}
             className={inputCls}
           >
-            <option value="Easy">Easy</option>
-            <option value="Medium">Medium</option>
-            <option value="Hard">Hard</option>
-            <option value="Insane">Insane</option>
+            {DIFFICULTY_LEVELS.map((diff) => (
+              <option key={diff} value={diff}>
+                {diff}
+              </option>
+            ))}
           </select>
         </div>
 
         <div>
-          <label className="block font-semibold text-slate-700 mb-1">Pikët *</label>
+          <label className="block font-semibold text-slate-700 mb-1">Pikët Bazë *</label>
           <input
             type="number"
             required
-            min={10}
-            max={5000}
+            min={0}
+            max={50000}
             value={formData.points}
-            onChange={(e) =>
-              setFormData({ ...formData, points: parseInt(e.target.value, 10) || 500 })
-            }
+            onChange={(e) => {
+              const val = parseInt(e.target.value, 10);
+              setFormData({ ...formData, points: isNaN(val) ? 0 : Math.max(0, val) });
+            }}
             className={clsx(inputCls, 'font-bold text-[#007B3D]')}
           />
+        </div>
+      </div>
+
+      {/* SECTION 3: EXTRA LINKS (FORMS / INFO) */}
+      <div className="border border-slate-200 rounded-2xl p-4 bg-white space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div className="font-bold text-slate-800 text-xs">
+              Link-e Shtesë (Formularë &amp; Informacione)
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Shto një ose më shumë link-e ku studenti mund të plotësojë formular ose të lexojë informacione shtesë.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setFormData((prev) => ({
+                ...prev,
+                links: [...prev.links, { label: '', url: '' }],
+              }))
+            }
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#005073] bg-sky-50 hover:bg-[#005073] hover:text-white border border-sky-200 px-3 py-1.5 rounded-xl transition-colors shrink-0 self-start sm:self-center"
+          >
+            <span>+ Shto Link</span>
+          </button>
+        </div>
+
+        {formData.links.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[11px] text-slate-500">
+            Nuk ka link-e të shtuara. Kliko <strong>+ Shto Link</strong> për të shtuar formularë (p.sh. Google Forms) ose udhëzues.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {formData.links.map((lnk, index) => (
+              <div
+                key={index}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-slate-50 border border-slate-200 rounded-xl p-2.5"
+              >
+                <div className="sm:col-span-4">
+                  <input
+                    type="text"
+                    placeholder="Emri (p.sh. Formulari / Udhëzues)"
+                    value={lnk.label}
+                    onChange={(e) => {
+                      const next = [...formData.links];
+                      next[index] = { ...next[index], label: e.target.value };
+                      setFormData({ ...formData, links: next });
+                    }}
+                    className={inputCls}
+                  />
+                </div>
+                <div className="sm:col-span-7">
+                  <input
+                    type="url"
+                    placeholder="https://forms.gle/... ose https://..."
+                    value={lnk.url}
+                    onChange={(e) => {
+                      const next = [...formData.links];
+                      next[index] = { ...next[index], url: e.target.value };
+                      setFormData({ ...formData, links: next });
+                    }}
+                    className={clsx(inputCls, 'font-mono')}
+                  />
+                </div>
+                <div className="sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    title="Hiq link-un"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        links: prev.links.filter((_, idx) => idx !== index),
+                      }))
+                    }
+                    className="w-full sm:w-8 h-8 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-bold text-xs flex items-center justify-center transition-colors"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 4: VERIFICATION & SCORING METHOD */}
+      <div className="border border-emerald-200 rounded-2xl p-4 bg-emerald-50/40 space-y-3.5">
+        <div>
+          <div className="font-bold text-[#007B3D] text-xs uppercase tracking-wider">
+            Verifikimi i Zgjidhjes &amp; Dhënia e Pikëve
+          </div>
+          <p className="text-[11px] text-slate-600 mt-0.5">
+            Zgjidh si e dallon platforma kur studenti e ka kryer sfidën. Kur pikët jepen automatikisht, sistemi llogarit pikët sipas <strong>Teorisë së Lojërave</strong> (tentativat, koha e shtuar, dhe zgjidhjet e mëparshme).
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {(
+            [
+              {
+                value: 'FLAG' as VerificationType,
+                title: '1. Flag CTF',
+                desc: 'Flag statik ose dinamik per instancë.',
+              },
+              {
+                value: 'AUTO_CHECK' as VerificationType,
+                title: '2. Kontroll Automatik',
+                desc: 'HTTP API, Webhook ose Komandë.',
+              },
+              {
+                value: 'MANUAL' as VerificationType,
+                title: '3. Vlerësim Manual',
+                desc: 'Studenti dërgon provë, Admini aprovon.',
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setFormData((prev) => ({ ...prev, verificationType: opt.value }))}
+              className={clsx(
+                'text-left rounded-xl p-2.5 border transition-all',
+                formData.verificationType === opt.value
+                  ? 'border-[#007B3D] bg-white ring-2 ring-[#007B3D]/20 text-slate-900 shadow-sm'
+                  : 'border-slate-200 bg-white/70 text-slate-600 hover:border-slate-300'
+              )}
+            >
+              <div className="font-bold text-xs">{opt.title}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">{opt.desc}</div>
+            </button>
+          ))}
+        </div>
+
+        {formData.verificationType === 'FLAG' && (
+          <div className="space-y-3 bg-white border border-slate-200 rounded-xl p-3.5">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.dynamicFlag}
+                  onChange={(e) => setFormData({ ...formData, dynamicFlag: e.target.checked })}
+                  className="rounded border-slate-300 text-[#007B3D]"
+                />
+                <span>Flag Dinamik unik për çdo instancë (CTF_FLAG)</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.flagCaseSensitive}
+                  onChange={(e) => setFormData({ ...formData, flagCaseSensitive: e.target.checked })}
+                  className="rounded border-slate-300 text-[#007B3D]"
+                />
+                <span>Ndjeshëm ndaj Case (A vs a)</span>
+              </label>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                {formData.dynamicFlag
+                  ? 'Prefiksi i Flag-ut Dinamik (opsionale)'
+                  : 'Flag-u i Saktë *'}
+              </label>
+              <input
+                type="text"
+                required={!formData.dynamicFlag}
+                placeholder={
+                  formData.dynamicFlag
+                    ? 'p.sh. CTF{sqli_lab} -> gjenerohet CTF{sqli_lab_student_ab12cd}'
+                    : 'p.sh. CTF{web_master_2026}'
+                }
+                value={formData.flag}
+                onChange={(e) => setFormData({ ...formData, flag: e.target.value })}
+                className={clsx(inputCls, 'font-mono')}
+              />
+              {formData.dynamicFlag && (
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Te Docker injektohet si variabël ambienti <code className="font-mono">CTF_FLAG</code>; te QEMU VM me Guest Agent shkruhet edhe te{' '}
+                  <code className="font-mono">/etc/ctf-verify.env</code>.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {formData.verificationType === 'AUTO_CHECK' && (
+          <div className="space-y-3 bg-white border border-slate-200 rounded-xl p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Mekanizmi i Kontrollit Automatik
+                </label>
+                <select
+                  value={formData.autoCheckType}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      autoCheckType: e.target.value as AutoCheckType,
+                    })
+                  }
+                  className={inputCls}
+                >
+                  <option value="HTTP_API">HTTP / API Probe (p.sh. OWASP Juice Shop ose /verify)</option>
+                  <option value="WEBHOOK">Webhook Callback nga Lab-i (POST /api/verify/webhook)</option>
+                  <option value="EXEC_COMMAND">Komandë brenda Docker / QEMU VM (Exit Code 0)</option>
+                </select>
+              </div>
+
+              {formData.autoCheckType === 'HTTP_API' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      autoCheckConfig: {
+                        path: '/api/Challenges',
+                        method: 'GET',
+                        expectedStatus: 200,
+                        juiceShopMode: true,
+                        juiceShopMinSolved: 1,
+                      },
+                    }))
+                  }
+                  className="text-[11px] font-bold text-[#005073] bg-sky-50 hover:bg-[#005073] hover:text-white border border-sky-200 px-3 py-1.5 rounded-xl transition-colors self-end"
+                >
+                  ⚡ Ngarko Preset: OWASP Juice Shop
+                </button>
+              )}
+            </div>
+
+            {formData.autoCheckType === 'HTTP_API' && (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Method</label>
+                    <select
+                      value={formData.autoCheckConfig.method || 'GET'}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          autoCheckConfig: {
+                            ...formData.autoCheckConfig,
+                            method: e.target.value as 'GET' | 'POST',
+                          },
+                        })
+                      }
+                      className={inputCls}
+                    >
+                      <option value="GET">GET</option>
+                      <option value="POST">POST</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Endpoint Path *</label>
+                    <input
+                      type="text"
+                      placeholder="/api/Challenges ose /verify"
+                      value={formData.autoCheckConfig.path || ''}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          autoCheckConfig: { ...formData.autoCheckConfig, path: e.target.value },
+                        })
+                      }
+                      className={clsx(inputCls, 'font-mono')}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">HTTP Status i Pritur</label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={599}
+                      value={formData.autoCheckConfig.expectedStatus ?? 200}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          autoCheckConfig: {
+                            ...formData.autoCheckConfig,
+                            expectedStatus: parseInt(e.target.value, 10) || 200,
+                          },
+                        })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formData.autoCheckConfig.juiceShopMode)}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        autoCheckConfig: {
+                          ...formData.autoCheckConfig,
+                          juiceShopMode: e.target.checked,
+                          path: e.target.checked && !formData.autoCheckConfig.path ? '/api/Challenges' : formData.autoCheckConfig.path,
+                        },
+                      })
+                    }
+                    className="rounded border-slate-300 text-[#007B3D]"
+                  />
+                  <span>Modaliteti OWASP Juice Shop (lexo zgjidhjet te /api/Challenges)</span>
+                </label>
+
+                {formData.autoCheckConfig.juiceShopMode ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        Min. Sfida të Zgjidhura
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={formData.autoCheckConfig.juiceShopMinSolved ?? 1}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            autoCheckConfig: {
+                              ...formData.autoCheckConfig,
+                              juiceShopMinSolved: parseInt(e.target.value, 10) || 1,
+                            },
+                          })
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        Challenge Key Specifik (opsionale)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="p.sh. scoreBoardChallenge"
+                        value={formData.autoCheckConfig.juiceShopChallengeKey || ''}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            autoCheckConfig: {
+                              ...formData.autoCheckConfig,
+                              juiceShopChallengeKey: e.target.value,
+                            },
+                          })
+                        }
+                        className={clsx(inputCls, 'font-mono')}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">JSON Path (ops.)</label>
+                      <input
+                        type="text"
+                        placeholder="p.sh. solved ose data.ok"
+                        value={formData.autoCheckConfig.jsonPath || ''}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            autoCheckConfig: {
+                              ...formData.autoCheckConfig,
+                              jsonPath: e.target.value,
+                            },
+                          })
+                        }
+                        className={clsx(inputCls, 'font-mono')}
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Vlera e Pritur</label>
+                      <input
+                        type="text"
+                        placeholder="true ose ok"
+                        value={formData.autoCheckConfig.expectedValue || ''}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            autoCheckConfig: {
+                              ...formData.autoCheckConfig,
+                              expectedValue: e.target.value,
+                            },
+                          })
+                        }
+                        className={clsx(inputCls, 'font-mono')}
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Ose Përmban Tekstin</label>
+                      <input
+                        type="text"
+                        placeholder="p.sh. VERIFIED_OK"
+                        value={formData.autoCheckConfig.bodyContains || ''}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            autoCheckConfig: {
+                              ...formData.autoCheckConfig,
+                              bodyContains: e.target.value,
+                            },
+                          })
+                        }
+                        className={clsx(inputCls, 'font-mono')}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {formData.autoCheckType === 'WEBHOOK' && (
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] text-slate-700 space-y-1.5">
+                <p className="font-semibold text-[#005073]">
+                  Çdo instancë merr automatikisht <code className="font-mono">CTF_VERIFY_TOKEN</code> dhe{' '}
+                  <code className="font-mono">CTF_WEBHOOK_URL</code>.
+                </p>
+                <p>
+                  Lab-i mund të dërgojë <code className="font-mono">POST /api/verify/webhook</code> me:
+                </p>
+                <code className="block bg-[#0B253A] text-emerald-300 p-2 rounded-lg font-mono text-[10px] break-all">
+                  curl -X POST &quot;$CTF_WEBHOOK_URL&quot; -H &quot;Content-Type: application/json&quot; -d &apos;&#123;&quot;token&quot;:&quot;&apos;$CTF_VERIFY_TOKEN&apos;&quot;&#125;&apos;
+                </code>
+              </div>
+            )}
+
+            {formData.autoCheckType === 'EXEC_COMMAND' && (
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Komanda e Verifikimit brenda Lab-it (Exit Code 0 = Zgjidhur) *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="p.sh. test -f /var/www/html/fixed && echo SOLVED"
+                    value={formData.autoCheckConfig.command || ''}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        autoCheckConfig: {
+                          ...formData.autoCheckConfig,
+                          command: e.target.value,
+                        },
+                      })
+                    }
+                    className={clsx(inputCls, 'font-mono')}
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Teksti i Pritur në Output (opsionale)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="p.sh. SOLVED"
+                    value={formData.autoCheckConfig.expectedOutput || ''}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        autoCheckConfig: {
+                          ...formData.autoCheckConfig,
+                          expectedOutput: e.target.value,
+                        },
+                      })
+                    }
+                    className={clsx(inputCls, 'font-mono')}
+                  />
+                </div>
+                <p className="text-[11px] text-amber-700">
+                  Shënim: Mbështetet për <strong>Docker</strong> dhe <strong>QEMU VM</strong> (me qemu-guest-agent); për LXC rekomandohet HTTP/API ose Webhook.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {formData.verificationType === 'MANUAL' && (
+          <div className="space-y-2 bg-white border border-slate-200 rounded-xl p-3.5">
+            <label className="block font-semibold text-slate-700">
+              Udhëzime për Studentin (çfarë prove ose formulari duhet të dorëzojë)
+            </label>
+            <textarea
+              rows={2}
+              placeholder="p.sh. Plotëso formularin te linku më sipër dhe shkruaj këtu kodin e konfirmimit ose shënimet e zgjidhjes."
+              value={formData.manualInstructions}
+              onChange={(e) => setFormData({ ...formData, manualInstructions: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 5: VISIBILITY (ENABLE / DISABLE) */}
+      <div className="border border-slate-200 rounded-2xl p-3.5 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="font-bold text-slate-800 text-xs">
+            Statusi për Përdoruesit (Enable / Disable)
+          </div>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {formData.isEnabled
+              ? 'Enable: Sfida është aktive dhe u shfaqet menjëherë studentëve.'
+              : 'Disable: Sfida qëndron në pritje (e fshehur për studentët) deri sa të bëhet Enable.'}
+          </p>
+        </div>
+        <div className="inline-flex rounded-xl border border-slate-300 bg-white overflow-hidden shrink-0">
+          <button
+            type="button"
+            onClick={() => setFormData({ ...formData, isEnabled: true })}
+            className={clsx(
+              'px-3.5 py-2 text-xs font-bold transition-colors',
+              formData.isEnabled
+                ? 'bg-[#007B3D] text-white'
+                : 'text-slate-600 hover:bg-slate-50'
+            )}
+          >
+            ● Enable
+          </button>
+          <button
+            type="button"
+            onClick={() => setFormData({ ...formData, isEnabled: false })}
+            className={clsx(
+              'px-3.5 py-2 text-xs font-bold transition-colors border-l border-slate-200',
+              !formData.isEnabled
+                ? 'bg-amber-600 text-white'
+                : 'text-slate-600 hover:bg-slate-50'
+            )}
+          >
+            ⏸ Disable
+          </button>
         </div>
       </div>
     </div>
@@ -529,12 +1089,28 @@ export default function ChallengeManagementModal({
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ENABLED' | 'DISABLED'>('ALL');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingChallenge, setEditingChallenge] = useState<AdminChallenge | null>(null);
   const [deletingChallenge, setDeletingChallenge] = useState<AdminChallenge | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+
+  // CSV Backup & Restore state
+  const [backingUp, setBackingUp] = useState(false);
+  const [isRestoreOpen, setIsRestoreOpen] = useState(false);
+  const [snapshots, setSnapshots] = useState<ChallengeBackupSnapshot[]>([]);
+  const [restoreSourceType, setRestoreSourceType] = useState<'file' | 'snapshot'>('file');
+  const [restoreCsvText, setRestoreCsvText] = useState('');
+  const [restoreFileName, setRestoreFileName] = useState('');
+  const [selectedSnapshot, setSelectedSnapshot] = useState('');
+  const [restoreMode, setRestoreMode] = useState<ChallengeRestoreMode>('upsert');
+  const [restorePreview, setRestorePreview] = useState<ChallengeRestoreResponse | null>(null);
+  const [restoreErrors, setRestoreErrors] = useState<string[]>([]);
+  const [restoreLoading, setRestoreLoading] = useState(false);
   const [liveNodes, setLiveNodes] = useState<ProxmoxNode[]>([
     { id: 'pms1', name: 'pms1 (online)', status: 'online' },
     { id: 'pms2', name: 'pms2 (online)', status: 'online' },
@@ -562,6 +1138,7 @@ export default function ChallengeManagementModal({
     category: 'Web Security',
     difficulty: 'Medium',
     points: 500,
+    isEnabled: true,
     runtimeType: 'PROXMOX_CT',
     proxmoxNode: 'AUTO',
     templateNode: 'pms1',
@@ -573,6 +1150,14 @@ export default function ChallengeManagementModal({
     connectionType: 'HTTP',
     dockerImage: 'bkimminich/juice-shop:v16.0.0',
     internalPort: 3000,
+    links: [],
+    verificationType: 'FLAG',
+    flag: '',
+    dynamicFlag: false,
+    flagCaseSensitive: true,
+    autoCheckType: 'HTTP_API',
+    autoCheckConfig: {},
+    manualInstructions: '',
   };
 
   const [formData, setFormData] = useState<ChallengeFormData>(defaultFormData);
@@ -608,6 +1193,11 @@ export default function ChallengeManagementModal({
 
   const filteredChallenges = useMemo(() => {
     return challenges.filter((c) => {
+      const enabled = c.isEnabled !== false;
+      const matchesStatus =
+        statusFilter === 'ALL' ||
+        (statusFilter === 'ENABLED' && enabled) ||
+        (statusFilter === 'DISABLED' && !enabled);
       const matchesDiff =
         difficultyFilter === 'ALL' ||
         c.difficulty.toLowerCase() === difficultyFilter.toLowerCase();
@@ -617,11 +1207,21 @@ export default function ChallengeManagementModal({
         c.name.toLowerCase().includes(q) ||
         c.slug.toLowerCase().includes(q) ||
         c.category.toLowerCase().includes(q) ||
+        c.difficulty.toLowerCase().includes(q) ||
         (c.proxmoxNode && c.proxmoxNode.toLowerCase().includes(q)) ||
+        getSafeChallengeLinks(c.links).some(
+          (l) => l.label.toLowerCase().includes(q) || l.url.toLowerCase().includes(q)
+        ) ||
         c.description.toLowerCase().includes(q);
-      return matchesDiff && matchesSearch;
+      return matchesStatus && matchesDiff && matchesSearch;
     });
-  }, [challenges, difficultyFilter, search]);
+  }, [challenges, statusFilter, difficultyFilter, search]);
+
+  const enabledCount = useMemo(
+    () => challenges.filter((c) => c.isEnabled !== false).length,
+    [challenges]
+  );
+  const disabledCount = challenges.length - enabledCount;
 
   const openAdd = () => {
     setFormData(defaultFormData);
@@ -636,8 +1236,9 @@ export default function ChallengeManagementModal({
       slug: c.slug,
       description: c.description,
       category: c.category,
-      difficulty: c.difficulty,
+      difficulty: normalizeDifficultyOption(c.difficulty, 'Medium'),
       points: c.points,
+      isEnabled: c.isEnabled !== false,
       runtimeType: (c.runtimeType as ChallengeRuntime) || 'PROXMOX_CT',
       proxmoxNode: c.proxmoxNode || 'AUTO',
       templateNode: c.templateNode || 'pms1',
@@ -649,20 +1250,56 @@ export default function ChallengeManagementModal({
       connectionType: (c.connectionType as ConnectionType) || 'HTTP',
       dockerImage: c.dockerImage || 'bkimminich/juice-shop:v16.0.0',
       internalPort: c.internalPort || 3000,
+      links: getSafeChallengeLinks(c.links).map((l) => ({ ...l })),
+      verificationType: (c.verificationType as VerificationType) || 'FLAG',
+      flag: c.flag || '',
+      dynamicFlag: Boolean(c.dynamicFlag),
+      flagCaseSensitive: c.flagCaseSensitive !== false,
+      autoCheckType: (c.autoCheckType as AutoCheckType) || 'HTTP_API',
+      autoCheckConfig: c.autoCheckConfig ? { ...c.autoCheckConfig } : {},
+      manualInstructions: c.manualInstructions || '',
     });
     setFormError(null);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateChallengeFormBeforeSave = (): ChallengeLink[] | null => {
     if (!formData.name || !formData.description) {
       setFormError('Emri dhe përshkrimi janë të detyrueshëm.');
-      return;
+      return null;
     }
+    const validatedLinks = validateChallengeLinksForForm(formData.links);
+    if (validatedLinks.error) {
+      setFormError(validatedLinks.error);
+      return null;
+    }
+    if (formData.verificationType === 'FLAG' && !formData.dynamicFlag && !formData.flag.trim()) {
+      setFormError('Shkruani Flag-un e saktë ose aktivizoni opsionin "Flag Dinamik".');
+      return null;
+    }
+    if (formData.verificationType === 'AUTO_CHECK') {
+      if (formData.autoCheckType === 'HTTP_API') {
+        const p = (formData.autoCheckConfig.path || (formData.autoCheckConfig.juiceShopMode ? '/api/Challenges' : '')).trim();
+        if (!p.startsWith('/') || p.startsWith('//')) {
+          setFormError('Për Kontroll HTTP/API, Path-i duhet të fillojë me "/".');
+          return null;
+        }
+      }
+      if (formData.autoCheckType === 'EXEC_COMMAND' && !(formData.autoCheckConfig.command || '').trim()) {
+        setFormError('Shkruani komandën e verifikimit për Kontrollin Automatik.');
+        return null;
+      }
+    }
+    return validatedLinks.links;
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const safeLinks = validateChallengeFormBeforeSave();
+    if (!safeLinks) return;
     setActionLoading(true);
     setFormError(null);
     try {
-      await createAdminChallenge(formData);
+      await createAdminChallenge({ ...formData, links: safeLinks });
       setIsAddOpen(false);
       await fetchChallenges();
       onChallengeCountChanged?.();
@@ -678,10 +1315,15 @@ export default function ChallengeManagementModal({
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingChallenge) return;
+    const safeLinks = validateChallengeFormBeforeSave();
+    if (!safeLinks) return;
     setActionLoading(true);
     setFormError(null);
     try {
-      await updateAdminChallenge(editingChallenge.id, formData);
+      await updateAdminChallenge(editingChallenge.id, {
+        ...formData,
+        links: safeLinks,
+      });
       setEditingChallenge(null);
       await fetchChallenges();
       onChallengeCountChanged?.();
@@ -693,6 +1335,25 @@ export default function ChallengeManagementModal({
       );
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleToggleEnabled = async (c: AdminChallenge) => {
+    const nextState = c.isEnabled === false;
+    setTogglingId(c.id);
+    setError(null);
+    try {
+      await updateAdminChallenge(c.id, { isEnabled: nextState });
+      await fetchChallenges();
+      onChallengeCountChanged?.();
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.details ||
+          err?.response?.data?.error ||
+          'Dështoi ndryshimi i statusit Enable/Disable të sfidës.'
+      );
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -710,6 +1371,159 @@ export default function ChallengeManagementModal({
       );
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleBackupCsv = async () => {
+    setBackingUp(true);
+    setError(null);
+    setStatusNotice(null);
+    try {
+      const downloadedName = await downloadChallengesBackupCsv();
+      setStatusNotice(`BackUp u shkarkua dhe u ruajt me sukses: ${downloadedName}`);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.error || 'Dështoi gjenerimi/shkarkimi i BackUp-it CSV të sfidave.'
+      );
+    } finally {
+      setBackingUp(false);
+    }
+  };
+
+  const runRestorePreview = useCallback(
+    async (opts: {
+      sourceType: 'file' | 'snapshot';
+      csvText: string;
+      snapshotName: string;
+      mode: ChallengeRestoreMode;
+    }) => {
+      if (opts.sourceType === 'file' && !opts.csvText.trim()) {
+        setRestorePreview(null);
+        setRestoreErrors([]);
+        return;
+      }
+      if (opts.sourceType === 'snapshot' && !opts.snapshotName) {
+        setRestorePreview(null);
+        setRestoreErrors([]);
+        return;
+      }
+
+      setRestoreLoading(true);
+      setRestoreErrors([]);
+      try {
+        const preview = await restoreChallengesFromCsv({
+          ...(opts.sourceType === 'file'
+            ? { csv: opts.csvText }
+            : { backupFilename: opts.snapshotName }),
+          mode: opts.mode,
+          dryRun: true,
+        });
+        setRestorePreview(preview);
+      } catch (err: any) {
+        setRestorePreview(null);
+        const rowErrs = err?.response?.data?.rowErrors;
+        if (Array.isArray(rowErrs) && rowErrs.length > 0) {
+          setRestoreErrors(rowErrs);
+        } else {
+          setRestoreErrors([
+            err?.response?.data?.error || 'Skedari CSV nuk u lexua dot ose është i pavlefshëm.',
+          ]);
+        }
+      } finally {
+        setRestoreLoading(false);
+      }
+    },
+    []
+  );
+
+  const openRestoreModal = async () => {
+    setIsRestoreOpen(true);
+    setRestoreSourceType('file');
+    setRestoreCsvText('');
+    setRestoreFileName('');
+    setSelectedSnapshot('');
+    setRestoreMode('upsert');
+    setRestorePreview(null);
+    setRestoreErrors([]);
+    const list = await getChallengeBackupSnapshots();
+    setSnapshots(list);
+    if (list.length > 0) {
+      setSelectedSnapshot(list[0].filename);
+    }
+  };
+
+  const handleRestoreFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setRestoreSourceType('file');
+    setRestoreFileName(file.name);
+    setRestoreCsvText(text);
+    await runRestorePreview({
+      sourceType: 'file',
+      csvText: text,
+      snapshotName: selectedSnapshot,
+      mode: restoreMode,
+    });
+  };
+
+  const handleChangeRestoreMode = async (nextMode: ChallengeRestoreMode) => {
+    setRestoreMode(nextMode);
+    await runRestorePreview({
+      sourceType: restoreSourceType,
+      csvText: restoreCsvText,
+      snapshotName: selectedSnapshot,
+      mode: nextMode,
+    });
+  };
+
+  const handleChangeRestoreSource = async (
+    nextType: 'file' | 'snapshot',
+    snapshotOverride?: string
+  ) => {
+    const snap = snapshotOverride ?? selectedSnapshot;
+    setRestoreSourceType(nextType);
+    if (snapshotOverride !== undefined) {
+      setSelectedSnapshot(snapshotOverride);
+    }
+    await runRestorePreview({
+      sourceType: nextType,
+      csvText: restoreCsvText,
+      snapshotName: snap,
+      mode: restoreMode,
+    });
+  };
+
+  const handleExecuteRestore = async () => {
+    setRestoreLoading(true);
+    setRestoreErrors([]);
+    try {
+      const res = await restoreChallengesFromCsv({
+        ...(restoreSourceType === 'file'
+          ? { csv: restoreCsvText }
+          : { backupFilename: selectedSnapshot }),
+        mode: restoreMode,
+        dryRun: false,
+      });
+      setIsRestoreOpen(false);
+      setStatusNotice(
+        `Restore CSV u krye me sukses: ${res.createdCount} të krijuara, ${res.updatedCount} të përditësuara, ${res.skippedCount} të anashkaluara, ${res.deletedCount} të fshira.`
+      );
+      await fetchChallenges();
+      onChallengeCountChanged?.();
+    } catch (err: any) {
+      const rowErrs = err?.response?.data?.rowErrors;
+      if (Array.isArray(rowErrs) && rowErrs.length > 0) {
+        setRestoreErrors(rowErrs);
+      } else {
+        setRestoreErrors([
+          err?.response?.data?.details ||
+            err?.response?.data?.error ||
+            'Dështoi procesi i Restore nga CSV.',
+        ]);
+      }
+    } finally {
+      setRestoreLoading(false);
     }
   };
 
@@ -750,8 +1564,8 @@ export default function ChallengeManagementModal({
               className="bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 w-full max-w-md focus:border-[#007B3D] focus:ring-2 focus:ring-[#007B3D]/15"
             />
 
-            <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden">
-              {(['ALL', 'Easy', 'Medium', 'Hard'] as const).map((d) => (
+            <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden flex-wrap">
+              {(['ALL', ...DIFFICULTY_LEVELS] as const).map((d) => (
                 <button
                   key={d}
                   onClick={() => setDifficultyFilter(d)}
@@ -766,9 +1580,53 @@ export default function ChallengeManagementModal({
                 </button>
               ))}
             </div>
+
+            <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden">
+              {(
+                [
+                  { key: 'ALL', label: 'Status: Të Gjitha' },
+                  { key: 'ENABLED', label: 'Aktive (Enable)' },
+                  { key: 'DISABLED', label: 'Në Pritje (Disable)' },
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st.key}
+                  onClick={() => setStatusFilter(st.key)}
+                  className={clsx(
+                    'text-xs font-semibold px-3 py-1.5 transition-colors',
+                    statusFilter === st.key
+                      ? st.key === 'DISABLED'
+                        ? 'bg-amber-600 text-white'
+                        : st.key === 'ENABLED'
+                        ? 'bg-[#007B3D] text-white'
+                        : 'bg-[#0B253A] text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  )}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+          <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
+            <button
+              type="button"
+              onClick={handleBackupCsv}
+              disabled={backingUp}
+              title="Shkarko kopjen rezervë të të gjitha sfidave në formatin CSV"
+              className="text-xs font-semibold text-[#005073] bg-sky-50 hover:bg-[#005073] hover:text-white transition-colors px-3 py-2 rounded-xl border border-sky-200 disabled:opacity-50"
+            >
+              {backingUp ? 'Duke eksportuar...' : '⬇ BackUp (CSV)'}
+            </button>
+            <button
+              type="button"
+              onClick={openRestoreModal}
+              title="Rivendos sfidat nga një skedar CSV BackUp ose snapshot në server"
+              className="text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-600 hover:text-white transition-colors px-3 py-2 rounded-xl border border-amber-200"
+            >
+              ⬆ Restore (CSV)
+            </button>
             <button
               onClick={() => fetchChallenges()}
               className="text-xs font-semibold text-slate-600 hover:text-[#005073] bg-white px-3 py-2 rounded-xl border border-slate-200 transition-colors"
@@ -783,6 +1641,20 @@ export default function ChallengeManagementModal({
             </button>
           </div>
         </div>
+
+        {/* Status Notice */}
+        {statusNotice && (
+          <div className="mx-6 mt-4 p-3 border border-emerald-200 bg-emerald-50 rounded-xl text-emerald-800 text-xs flex items-center justify-between gap-2">
+            <span>✓ {statusNotice}</span>
+            <button
+              type="button"
+              onClick={() => setStatusNotice(null)}
+              className="text-emerald-700 hover:text-emerald-950 font-bold"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Error */}
         {error && (
@@ -818,6 +1690,7 @@ export default function ChallengeManagementModal({
                     <tr>
                       {[
                         'Sfida',
+                        'Statusi',
                         'Lloji & Nyja',
                         'Hardware',
                         'Shablloni',
@@ -837,11 +1710,69 @@ export default function ChallengeManagementModal({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredChallenges.map((c) => (
-                      <tr key={c.id} className="hover:bg-slate-50 transition-colors">
+                    {filteredChallenges.map((c) => {
+                      const isEnabled = c.isEnabled !== false;
+                      const diffLower = c.difficulty.toLowerCase();
+                      return (
+                      <tr
+                        key={c.id}
+                        className={clsx(
+                          'transition-colors',
+                          isEnabled ? 'hover:bg-slate-50' : 'bg-amber-50/30 hover:bg-amber-50/60'
+                        )}
+                      >
                         <td className="px-4 py-3">
-                          <div className="font-bold text-slate-900">{c.name}</div>
+                          <div className={clsx('font-bold', isEnabled ? 'text-slate-900' : 'text-slate-600')}>
+                            {c.name}
+                          </div>
                           <div className="font-mono text-slate-500 text-[11px]">{c.slug}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <span className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#007B3D] border border-emerald-200">
+                              {formatVerificationTypeLabel(c.verificationType, c.autoCheckType, c.dynamicFlag)}
+                            </span>
+                            {(!c.verificationType || c.verificationType === 'FLAG') &&
+                              !c.dynamicFlag &&
+                              !c.flag && (
+                                <span className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                  ⚠ Pa Flag
+                                </span>
+                              )}
+                          </div>
+                          {getSafeChallengeLinks(c.links).length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {getSafeChallengeLinks(c.links).map((lnk, idx) => (
+                                <a
+                                  key={`${c.id}-adm-lnk-${idx}`}
+                                  href={lnk.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={lnk.url}
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-[#005073] border border-sky-200 hover:bg-[#005073] hover:text-white transition-colors"
+                                >
+                                  <span className="truncate max-w-[110px]">{lnk.label}</span>
+                                  <span>↗</span>
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3">
+                          <span
+                            className={clsx(
+                              'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border whitespace-nowrap',
+                              isEnabled
+                                ? 'bg-emerald-50 text-[#007B3D] border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            )}
+                          >
+                            <span>{isEnabled ? '● Enable' : '⏸ Disable'}</span>
+                          </span>
+                          {!isEnabled && (
+                            <span className="block text-[10px] text-amber-700 mt-0.5">
+                              Në pritje për studentët
+                            </span>
+                          )}
                         </td>
 
                         <td className="px-4 py-3">
@@ -901,12 +1832,18 @@ export default function ChallengeManagementModal({
                           <div className="text-slate-800 font-medium">{c.category}</div>
                           <span
                             className={clsx(
-                              'text-[10px] font-bold uppercase',
-                              c.difficulty.toLowerCase() === 'easy'
+                              'text-[10px] font-bold uppercase inline-block mt-0.5',
+                              diffLower === 'easy'
                                 ? 'text-[#007B3D]'
-                                : c.difficulty.toLowerCase() === 'hard'
+                                : diffLower === 'medium'
+                                ? 'text-amber-600'
+                                : diffLower === 'hard'
                                 ? 'text-rose-600'
-                                : 'text-amber-600'
+                                : diffLower === 'expert'
+                                ? 'text-purple-700'
+                                : diffLower === 'legendary'
+                                ? 'px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300'
+                                : 'text-slate-600'
                             )}
                           >
                             {c.difficulty}
@@ -932,6 +1869,20 @@ export default function ChallengeManagementModal({
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             <button
+                              onClick={() => handleToggleEnabled(c)}
+                              disabled={togglingId === c.id}
+                              className={clsx(
+                                'px-2.5 py-1 rounded-lg border font-semibold transition-colors whitespace-nowrap',
+                                togglingId === c.id
+                                  ? 'border-slate-200 text-slate-400 bg-slate-50 cursor-wait'
+                                  : isEnabled
+                                  ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-600 hover:text-white'
+                                  : 'border-emerald-200 bg-emerald-50 text-[#007B3D] hover:bg-[#007B3D] hover:text-white'
+                              )}
+                            >
+                              {togglingId === c.id ? '...' : isEnabled ? 'Disable' : 'Enable'}
+                            </button>
+                            <button
                               onClick={() => openEdit(c)}
                               className="px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 text-[#005073] hover:bg-[#005073] hover:text-white font-semibold transition-colors"
                             >
@@ -946,7 +1897,8 @@ export default function ChallengeManagementModal({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -957,7 +1909,9 @@ export default function ChallengeManagementModal({
         {/* Footer */}
         <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
-            Shfaqur: {filteredChallenges.length} nga {challenges.length} sfida gjithsej
+            Shfaqur: {filteredChallenges.length} nga {challenges.length} sfida gjithsej (Aktive:{' '}
+            <strong className="text-[#007B3D]">{enabledCount}</strong> · Në pritje:{' '}
+            <strong className="text-amber-700">{disabledCount}</strong>)
           </span>
           <span>Orkestrimi: ChallengeHoste (192.168.200.15) ➜ Proxmox Datacenter (CHF1)</span>
         </div>
@@ -1043,6 +1997,271 @@ export default function ChallengeManagementModal({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* RESTORE CSV MODAL */}
+      {isRestoreOpen && (
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full p-6 shadow-2xl overflow-y-auto max-h-[92vh] space-y-5">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Restore Sfidat nga BackUp (CSV)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Ngarko një skedar `.csv` të eksportuar më parë ose zgjidh një snapshot automatik nga serveri.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRestoreOpen(false)}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-900 px-2.5 py-1 rounded-lg border border-slate-200"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Source Tabs */}
+            <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl w-fit text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => handleChangeRestoreSource('file')}
+                className={clsx(
+                  'px-3.5 py-1.5 rounded-lg transition-colors',
+                  restoreSourceType === 'file'
+                    ? 'bg-white text-[#0B253A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                )}
+              >
+                Ngarko Skedar .CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeRestoreSource('snapshot')}
+                className={clsx(
+                  'px-3.5 py-1.5 rounded-lg transition-colors',
+                  restoreSourceType === 'snapshot'
+                    ? 'bg-white text-[#0B253A] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                )}
+              >
+                Snapshot-et e Serverit ({snapshots.length})
+              </button>
+            </div>
+
+            {/* File Input OR Server Snapshots */}
+            {restoreSourceType === 'file' ? (
+              <div className="border-2 border-dashed border-slate-300 rounded-2xl p-5 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="text-xs space-y-1">
+                  <div className="font-bold text-slate-800">
+                    {restoreFileName ? `Skedari i zgjedhur: ${restoreFileName}` : 'Zgjidh skedarin CSV të backup-it'}
+                  </div>
+                  <p className="text-slate-500">
+                    Kolonat standarde: slug, name, description, category, difficulty, points, isEnabled, runtimeType, proxmoxNode, templateId, cpuCores, ramMB, diskGB, storagePool, connectionType, internalPort...
+                  </p>
+                </div>
+                <label className="cursor-pointer shrink-0 bg-[#0B253A] hover:bg-[#133856] text-white text-xs font-bold px-4 py-2.5 rounded-xl transition-colors">
+                  Zgjidh .CSV
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={handleRestoreFileChange}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            ) : snapshots.length === 0 ? (
+              <div className="border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-500">
+                Nuk ka ende snapshot-e CSV të ruajtura në server. Kliko <strong>BackUp (CSV)</strong> për të krijuar kopjen e parë.
+              </div>
+            ) : (
+              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-48 overflow-y-auto">
+                {snapshots.map((snap) => (
+                  <div
+                    key={snap.filename}
+                    onClick={() => handleChangeRestoreSource('snapshot', snap.filename)}
+                    className={clsx(
+                      'px-4 py-2.5 flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors',
+                      selectedSnapshot === snap.filename
+                        ? 'bg-sky-50 text-[#0B253A]'
+                        : 'hover:bg-slate-50 text-slate-700'
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="radio"
+                        checked={selectedSnapshot === snap.filename}
+                        onChange={() => handleChangeRestoreSource('snapshot', snap.filename)}
+                      />
+                      <div className="truncate">
+                        <div className="font-mono font-bold truncate">{snap.filename}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {new Date(snap.createdAt).toLocaleString()} · {snap.challengeCount} sfida · {(snap.sizeBytes / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        downloadChallengesBackupCsv(snap.filename).catch(() => null);
+                      }}
+                      className="text-[11px] font-semibold text-[#005073] hover:underline shrink-0"
+                    >
+                      ⬇ Shkarko
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Restore Mode */}
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-slate-700">Mënyra e Restore-it</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                {(
+                  [
+                    {
+                      value: 'upsert',
+                      title: 'Shto & Përditëso (Upsert)',
+                      desc: 'Rikrijon sfidat që mungojnë dhe përditëson ekzistueset.',
+                    },
+                    {
+                      value: 'skip_existing',
+                      title: 'Vetëm që Mungojnë',
+                      desc: 'Rivendos vetëm sfidat e fshira, nuk prek ekzistueset.',
+                    },
+                    {
+                      value: 'replace_all',
+                      title: 'Zëvendëso të Gjitha',
+                      desc: 'Fshin sfidat jashtë CSV-së (përfshirë instancat e tyre).',
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleChangeRestoreMode(opt.value)}
+                    className={clsx(
+                      'text-left border rounded-xl p-3 transition-all',
+                      restoreMode === opt.value
+                        ? opt.value === 'replace_all'
+                          ? 'border-rose-400 bg-rose-50 text-rose-900 ring-2 ring-rose-200'
+                          : 'border-[#007B3D] bg-emerald-50 text-emerald-950 ring-2 ring-[#007B3D]/15'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    )}
+                  >
+                    <div className="font-bold">{opt.title}</div>
+                    <div className="text-[11px] opacity-80 mt-0.5">{opt.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Validation Errors */}
+            {restoreErrors.length > 0 && (
+              <div className="border border-rose-200 bg-rose-50 rounded-xl p-3.5 text-xs text-rose-800 space-y-1">
+                <div className="font-bold">⚠ Gabime në skedarin CSV:</div>
+                <ul className="list-disc pl-5 space-y-0.5">
+                  {restoreErrors.map((errMsg, idx) => (
+                    <li key={idx}>{errMsg}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Dry-Run Preview */}
+            {restorePreview && (
+              <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-slate-800">
+                    Parashikimi i Restore-it ({restorePreview.totalRows} sfida në CSV)
+                  </span>
+                  <div className="flex items-center gap-2 font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      +{restorePreview.createdCount} Krijohen
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                      ↻ {restorePreview.updatedCount} Përditësohen
+                    </span>
+                    {restorePreview.skippedCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                        {restorePreview.skippedCount} Anashkalohen
+                      </span>
+                    )}
+                    {restorePreview.deletedCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                        −{restorePreview.deletedCount} Fshihen
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {restorePreview.preview && restorePreview.preview.length > 0 && (
+                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 text-xs">
+                    {restorePreview.preview.map((item) => (
+                      <div
+                        key={item.slug}
+                        className="px-4 py-2 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-800">{item.name}</span>{' '}
+                          <span className="font-mono text-[11px] text-slate-500">({item.slug})</span>
+                          <div className="text-[11px] text-slate-500">
+                            {item.runtimeType} · @{item.proxmoxNode} · {item.difficulty} · {item.points} pts ·{' '}
+                            {item.isEnabled ? 'Enable' : 'Disable'}
+                            {item.verificationType ? ` · ${item.verificationType}` : ''}
+                            {item.linksCount ? ` · ${item.linksCount} link-e` : ''}
+                          </div>
+                        </div>
+                        <span
+                          className={clsx(
+                            'text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0',
+                            item.action === 'CREATE'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : item.action === 'UPDATE'
+                              ? 'bg-sky-50 text-sky-700 border-sky-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          )}
+                        >
+                          {item.action}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200 text-xs">
+              <span className="text-slate-500">
+                Për siguri, një kopje automatike ruhet në server para çdo restore-i.
+              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsRestoreOpen(false)}
+                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
+                >
+                  Anulo
+                </button>
+                <button
+                  type="button"
+                  disabled={restoreLoading || !restorePreview || restoreErrors.length > 0}
+                  onClick={handleExecuteRestore}
+                  className={clsx(
+                    'px-5 py-2.5 text-white font-bold rounded-xl disabled:opacity-50 transition-colors',
+                    restoreMode === 'replace_all'
+                      ? 'bg-rose-600 hover:bg-rose-700'
+                      : 'bg-[#007B3D] hover:bg-[#006632]'
+                  )}
+                >
+                  {restoreLoading ? 'Duke kryer Restore...' : 'Konfirmo Restore'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

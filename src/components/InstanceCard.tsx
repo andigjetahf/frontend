@@ -2,13 +2,17 @@
 
 import React, { useState } from 'react';
 import type { Instance, InstanceStatus } from '@/types';
+import { getSafeChallengeLinks } from '@/lib/challengeLinks';
+import { formatTimeOnly } from '@/lib/formatHistory';
 import CountdownTimer from './CountdownTimer';
+import ChallengeVerificationBox from './ChallengeVerificationBox';
 import clsx from 'clsx';
 
 interface Props {
   instance: Instance;
   onStop: () => void;
   onExtend: () => void;
+  onVerified?: () => void;
   stopping?: boolean;
   extending?: boolean;
 }
@@ -44,6 +48,7 @@ export default function InstanceCard({
   instance,
   onStop,
   onExtend,
+  onVerified,
   stopping = false,
   extending = false,
 }: Props) {
@@ -51,6 +56,10 @@ export default function InstanceCard({
 
   const isRunning = instance.status === 'RUNNING';
   const isStopping = instance.status === 'STOPPING' || stopping;
+  const maxExtensions = instance.maxExtensions ?? 2;
+  const extensionsUsed = instance.extensionsCount ?? 0;
+  const extensionsRemaining = Math.max(0, maxExtensions - extensionsUsed);
+  const canExtend = isRunning && !extending && !isStopping && extensionsRemaining > 0;
 
   const connStr = instance.connectionUrl || instance.hostUrl || '';
   const isSshOrTcp =
@@ -88,22 +97,27 @@ export default function InstanceCard({
             {instance.challenge && (
               <p className="text-xs text-slate-300 mt-0.5">
                 {instance.challenge.category} ·{' '}
-                <span className="text-[#38BDF8] font-semibold">{instance.challenge.points} pikë</span>
+                <span className="text-[#38BDF8] font-semibold">
+                  {instance.effectiveBasePoints ?? instance.challenge.points} pikë
+                </span>
+                {(instance.penaltyPoints ?? 0) > 0 && (
+                  <span className="ml-1.5 text-[11px] text-amber-300 font-semibold">
+                    (nga {instance.challenge.points} · -{instance.penaltyPoints} penalizim)
+                  </span>
+                )}
               </p>
             )}
           </div>
         </div>
 
-        {instance.vmid && (
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono text-xs text-amber-200 border border-amber-400/30 px-2.5 py-1 rounded-lg bg-amber-500/15">
-              {instance.proxmoxNode || 'pms1'} · VMID {instance.vmid}
-            </span>
-            <span className="text-[11px] font-bold text-emerald-300 border border-emerald-400/30 px-2.5 py-1 rounded-lg bg-emerald-500/15">
-              HA ACTIVE
-            </span>
-          </div>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-mono text-xs text-sky-200 border border-sky-400/30 px-2.5 py-1 rounded-lg bg-sky-500/15">
+            Tentativa #{instance.attemptNumber ?? 1}
+          </span>
+          <span className="text-[11px] font-bold text-emerald-300 border border-emerald-400/30 px-2.5 py-1 rounded-lg bg-emerald-500/15">
+            SESION I DEDIKUAR
+          </span>
+        </div>
       </div>
 
       {/* Body */}
@@ -111,16 +125,6 @@ export default function InstanceCard({
         {/* Hardware Spec Badges */}
         {instance.challenge && (instance.challenge.cpuCores || instance.challenge.ramMB) && (
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
-              Runtime:{' '}
-              <strong className="text-[#005073]">
-                {instance.challenge.runtimeType === 'PROXMOX_VM'
-                  ? 'Proxmox VM'
-                  : instance.challenge.runtimeType === 'DOCKER'
-                  ? 'Docker Container'
-                  : 'Proxmox LXC (CT)'}
-              </strong>
-            </span>
             {instance.challenge.cpuCores && (
               <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
                 {instance.challenge.cpuCores} vCPU
@@ -133,7 +137,7 @@ export default function InstanceCard({
             )}
             {instance.challenge.diskGB && (
               <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
-                {instance.challenge.diskGB} GB ({instance.challenge.storagePool || 'local-lvm'})
+                {instance.challenge.diskGB} GB Disk
               </span>
             )}
           </div>
@@ -150,7 +154,7 @@ export default function InstanceCard({
                   ? 'Lidhja TCP Port'
                   : 'Aksesi Web i Laboratorit (HTTP)'}
               </span>
-              {instance.ipAddress && (
+              {isSshOrTcp && instance.ipAddress && (
                 <span className="font-mono text-xs text-slate-600 bg-white border border-slate-200 px-2.5 py-0.5 rounded-md">
                   IP: <strong className="text-slate-900">{instance.ipAddress}</strong>
                   {resolvedPort ? ` : ${resolvedPort}` : ''}
@@ -192,6 +196,29 @@ export default function InstanceCard({
                 </a>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Challenge Extra Links (Forms / Documentation) */}
+        {getSafeChallengeLinks(instance.challenge?.links).length > 0 && (
+          <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-4 space-y-2.5">
+            <span className="text-xs font-bold text-[#005073] uppercase tracking-wider block">
+              Formularë &amp; Informacione Shtesë
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {getSafeChallengeLinks(instance.challenge?.links).map((lnk, idx) => (
+                <a
+                  key={`inst-link-${idx}`}
+                  href={lnk.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg border border-sky-200 bg-white text-[#005073] hover:bg-[#005073] hover:text-white transition-colors shadow-sm"
+                >
+                  <span>{lnk.label}</span>
+                  <span>↗</span>
+                </a>
+              ))}
+            </div>
           </div>
         )}
 
@@ -255,23 +282,52 @@ export default function InstanceCard({
         )}
 
         {/* Session Timer */}
-        {(isRunning || instance.status === 'PROVISIONING') && instance.expiresAt && (
-          <CountdownTimer expiresAt={instance.expiresAt} />
+        {isRunning && instance.expiresAt && (
+          <CountdownTimer
+            expiresAt={instance.expiresAt}
+            startedAt={instance.startedAt ?? instance.createdAt}
+            serverNow={instance.serverNow}
+            ttlMinutes={instance.ttlMinutes}
+          />
+        )}
+
+        {/* Challenge Verification & Scoring */}
+        {instance.challenge && (
+          <ChallengeVerificationBox
+            challenge={{ ...instance.challenge, id: instance.challengeId }}
+            isRunningInstance={isRunning}
+            isSolved={Boolean(instance.isSolved)}
+            isBlocked={Boolean(instance.isBlocked)}
+            penaltyPoints={instance.penaltyPoints ?? instance.challenge.penaltyPoints ?? 0}
+            effectiveBasePoints={
+              instance.effectiveBasePoints ?? instance.challenge.effectiveBasePoints
+            }
+            solvedAt={instance.solvedAt}
+            earnedPoints={instance.earnedPoints}
+            scoreBreakdown={instance.scoreBreakdown}
+            verificationMethod={instance.verificationMethod}
+            reviewRequest={instance.reviewRequest}
+            onVerified={onVerified}
+          />
         )}
 
         {/* Actions */}
         <div className="flex flex-col sm:flex-row gap-3 pt-1">
           <button
             onClick={onExtend}
-            disabled={extending || isStopping || !isRunning}
+            disabled={!canExtend}
             className={clsx(
               'flex-1 font-semibold text-xs py-2.5 px-4 rounded-xl border transition-all',
-              isRunning && !extending && !isStopping
+              canExtend
                 ? 'border-sky-300 text-[#005073] bg-sky-50 hover:bg-[#005073] hover:text-white'
                 : 'border-slate-200 text-slate-400 bg-slate-50 cursor-not-allowed'
             )}
           >
-            {extending ? 'Duke zgjatur...' : '+ Zgjat Kohën (+30 Min)'}
+            {extending
+              ? 'Duke zgjatur...'
+              : extensionsRemaining <= 0
+              ? `Limiti i Zgjatjeve u Arrit (${extensionsUsed}/${maxExtensions})`
+              : `+ Zgjat Kohën (+30 Min) · ${extensionsRemaining}/${maxExtensions} mbetur`}
           </button>
           <button
             onClick={onStop}
@@ -288,9 +344,35 @@ export default function InstanceCard({
         </div>
 
         {/* Meta footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 border-t border-slate-100 pt-3">
-          <span>Nisur më: {new Date(instance.createdAt).toLocaleTimeString()}</span>
-          <span className="font-mono text-[11px] text-slate-400">ID: {instance.id.slice(0, 8)}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 border-t border-slate-100 pt-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              Kërkuar nga ju:{' '}
+              <strong className="font-mono text-slate-700">
+                {formatTimeOnly(instance.createdAt)}
+              </strong>
+            </span>
+            <span>
+              Sfida nisi (gati):{' '}
+              <strong className="font-mono text-[#007B3D]">
+                {formatTimeOnly(instance.startedAt ?? instance.createdAt)}
+              </strong>
+            </span>
+            <span>
+              Skadon më:{' '}
+              <strong className="font-mono text-slate-700">
+                {formatTimeOnly(instance.expiresAt)}
+              </strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+              Tentativa #{instance.attemptNumber ?? 1}
+            </span>
+            <span className="font-mono text-[11px] text-slate-400">
+              ID: {instance.id.slice(0, 8)}
+            </span>
+          </div>
         </div>
       </div>
     </div>

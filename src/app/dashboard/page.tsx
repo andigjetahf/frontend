@@ -42,7 +42,7 @@ export default function DashboardPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <div className="flex items-center gap-2 font-medium text-slate-600">
             <span className="inline-block w-2 h-2 rounded-full bg-[#007B3D]" />
-            CyberRange Academy · Datacenter CHF1 Virtual Labs
+            CyberRange Academy · Virtual Labs
           </div>
           <span>Aktiviteti në laboratorë monitorohet dhe regjistrohet automatikisht.</span>
         </div>

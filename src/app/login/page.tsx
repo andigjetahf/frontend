@@ -146,7 +146,7 @@ export default function LoginPage() {
         <div className="relative z-10 my-10 lg:my-0 space-y-6 max-w-lg">
           <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide uppercase px-3 py-1 rounded-full bg-white/10 text-[#38BDF8] border border-white/15">
             <span className="w-2 h-2 rounded-full bg-[#00B55E]" />
-            Datacenter CHF1 · Praktikë në Kohë Reale
+            Praktikë e Sigurt në Kohë Reale
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
@@ -154,16 +154,16 @@ export default function LoginPage() {
           </h1>
 
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-            Platforma interaktive e laboratorëve CTF me makina virtuale dhe kontejnerë të dedikuar
-            në klasterin Proxmox VE me High Availability.
+            Platforma interaktive e laboratorëve CTF me mjedise të dedikuara, sesione të
+            kontrolluara dhe vlerësim dinamik.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             {[
-              { title: 'Laboratorë të Dedikuar', desc: 'LXC & QEMU VM me IP të vetën në rrjet' },
-              { title: 'High Availability (HA)', desc: 'Balancim inteligjent mes pms1, pms2, pms3' },
-              { title: 'Active Directory SSO', desc: 'Autentikim i sigurt LDAP / TLS' },
-              { title: 'Mjedise Web & SSH', desc: 'Akses i menjëhershëm me 1 klikim' },
+              { title: 'Laboratorë të Dedikuar', desc: 'Mjedise private për çdo sesion' },
+              { title: 'Balancim Automatik', desc: 'Shpërndarje inteligjente e ngarkesës' },
+              { title: 'Identifikim Akademik', desc: 'Autentikim i unifikuar i llogarisë' },
+              { title: 'Mjedise Web & SSH', desc: 'Akses i autorizuar me 1 klikim' },
             ].map((item) => (
               <div
                 key={item.title}
@@ -180,8 +180,8 @@ export default function LoginPage() {
 
         {/* Bottom Status */}
         <div className="relative z-10 hidden lg:flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
-          <span>Active Directory Broker · LDAP/TLS</span>
-          <span className="font-mono text-slate-300">CHF1 Cluster Ready</span>
+          <span>Autentikim Akademik i Mbrojtur</span>
+          <span className="font-mono text-slate-300">CyberRange Academy</span>
         </div>
       </div>
 

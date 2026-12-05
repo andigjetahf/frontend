@@ -1,13 +1,18 @@
 import axios from 'axios';
-import type { AuthResponse, User } from '@/types';
+import type { AuthResponse } from '@/types';
+import { enforceSameOriginOverHttps, resolveApiBaseUrl } from './apiBaseUrl';
 
 export const authApi = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_AUTH_SERVICE_URL || 'http://192.168.200.11:4000',
+  baseURL: resolveApiBaseUrl(process.env.NEXT_PUBLIC_AUTH_SERVICE_URL),
   headers: {
     'Content-Type': 'application/json',
   },
   timeout: 10000,
 });
+
+authApi.interceptors.request.use(enforceSameOriginOverHttps, (error) =>
+  Promise.reject(error)
+);
 
 export async function login(username: string, password: string): Promise<AuthResponse> {
   try {

@@ -9,6 +9,13 @@ import {
   rebalanceAdminUsers,
   deleteAdminUser,
 } from '@/lib/backendApi';
+import {
+  DIFFICULTY_LEVELS,
+  getAllowedLevelsForUser,
+  getDifficultyBadgeStyles,
+  normalizeDifficultyOption,
+} from '@/lib/difficulty';
+import PointAdjustmentDialog from './PointAdjustmentDialog';
 import clsx from 'clsx';
 
 interface UserManagementModalProps {
@@ -39,18 +46,23 @@ export default function UserManagementModal({
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'USER'>('ALL');
+  const [levelFilter, setLevelFilter] = useState<string>('ALL');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [updatingLevelId, setUpdatingLevelId] = useState<string | null>(null);
   const [rebalancing, setRebalancing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [adjustUserTarget, setAdjustUserTarget] = useState<AdminUser | null>(null);
 
   const [formData, setFormData] = useState({
     username: '',
     displayName: '',
     email: '',
     role: 'USER' as UserRole,
+    level: 'Easy',
     preferredNode: 'AUTO',
   });
 
@@ -75,17 +87,20 @@ export default function UserManagementModal({
 
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
+      const userLevel = normalizeDifficultyOption(u.level);
       const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
+      const matchesLevel = levelFilter === 'ALL' || userLevel === levelFilter;
       const q = search.toLowerCase();
       const matchesSearch =
         !search ||
         u.username.toLowerCase().includes(q) ||
         u.displayName.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
+        userLevel.toLowerCase().includes(q) ||
         (u.assignedNode && u.assignedNode.toLowerCase().includes(q));
-      return matchesRole && matchesSearch;
+      return matchesRole && matchesLevel && matchesSearch;
     });
-  }, [users, roleFilter, search]);
+  }, [users, roleFilter, levelFilter, search]);
 
   const openAdd = () => {
     setFormData({
@@ -93,6 +108,7 @@ export default function UserManagementModal({
       displayName: '',
       email: '',
       role: 'USER',
+      level: 'Easy',
       preferredNode: 'AUTO',
     });
     setFormError(null);
@@ -127,6 +143,21 @@ export default function UserManagementModal({
       setError(
         err?.response?.data?.error || 'Dështoi përditësimi i nyjes Proxmox për përdoruesin.'
       );
+    }
+  };
+
+  const handleChangeLevel = async (userId: string, nextLevel: string) => {
+    setUpdatingLevelId(userId);
+    setError(null);
+    try {
+      await updateAdminUser(userId, { level: nextLevel });
+      await fetchUsers();
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.error || 'Dështoi përditësimi i nivelit të përdoruesit.'
+      );
+    } finally {
+      setUpdatingLevelId(null);
     }
   };
 
@@ -211,6 +242,19 @@ export default function UserManagementModal({
                 </button>
               ))}
             </div>
+
+            <select
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+              className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-[#007B3D]"
+            >
+              <option value="ALL">Kategoria: Të Gjitha</option>
+              {DIFFICULTY_LEVELS.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
@@ -236,7 +280,15 @@ export default function UserManagementModal({
           </div>
         </div>
 
-        {/* Error */}
+        {/* Notice & Error */}
+        {notice && (
+          <div className="mx-6 mt-4 p-3 border border-emerald-200 bg-emerald-50 rounded-xl text-emerald-800 text-xs flex items-center justify-between">
+            <span>✓ {notice}</span>
+            <button type="button" onClick={() => setNotice(null)} className="font-bold">
+              ✕
+            </button>
+          </div>
+        )}
         {error && (
           <div className="mx-6 mt-4 p-3 border border-rose-200 bg-rose-50 rounded-xl text-rose-800 text-xs">
             ⚠ {error}
@@ -274,9 +326,10 @@ export default function UserManagementModal({
                         'Përdoruesi',
                         'Email',
                         'Roli',
+                        'Kategoria (Niveli)',
                         'Nyja Proxmox (Pre-caktuar)',
                         'Pikët',
-                        'Instanca',
+                        'Tentativa',
                         'Regjistruar',
                         'Veprime',
                       ].map((h) => (
@@ -310,6 +363,39 @@ export default function UserManagementModal({
                           </span>
                         </td>
                         <td className="px-4 py-3">
+                          {(() => {
+                            const currentLevel = normalizeDifficultyOption(u.level);
+                            const allowed = getAllowedLevelsForUser(currentLevel);
+                            return (
+                              <div>
+                                <select
+                                  value={currentLevel}
+                                  disabled={updatingLevelId === u.id}
+                                  onChange={(e) => handleChangeLevel(u.id, e.target.value)}
+                                  className={clsx(
+                                    'border rounded-lg px-2 py-1 text-[11px] font-bold focus:border-[#007B3D] transition-colors',
+                                    getDifficultyBadgeStyles(currentLevel),
+                                    updatingLevelId === u.id && 'opacity-50 cursor-wait'
+                                  )}
+                                >
+                                  {DIFFICULTY_LEVELS.map((lvl) => (
+                                    <option key={lvl} value={lvl} className="bg-white text-slate-900">
+                                      {lvl}
+                                    </option>
+                                  ))}
+                                </select>
+                                <span className="block text-[10px] text-slate-500 mt-1">
+                                  {u.role === 'ADMIN'
+                                    ? 'Admin: akses i plotë'
+                                    : allowed.length === 1
+                                    ? 'Hapen: vetëm Easy'
+                                    : `Hapen: ${allowed[0]}–${allowed[allowed.length - 1]}`}
+                                </span>
+                              </div>
+                            );
+                          })()}
+                        </td>
+                        <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             <select
                               value={u.preferredNode || 'AUTO'}
@@ -333,6 +419,19 @@ export default function UserManagementModal({
                             {u.totalPoints ?? 0}
                           </span>
                           <span className="text-slate-500 text-[10px] ml-1">pts</span>
+                          {(u.adjustmentPoints ?? 0) !== 0 && (
+                            <span
+                              className={clsx(
+                                'block text-[10px] font-mono font-semibold',
+                                (u.adjustmentPoints ?? 0) < 0 ? 'text-rose-600' : 'text-[#005073]'
+                              )}
+                            >
+                              {(u.adjustmentPoints ?? 0) > 0
+                                ? `+${u.adjustmentPoints}`
+                                : u.adjustmentPoints}{' '}
+                              rregullim
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-slate-700 font-medium">
                           {u.instancesCount ?? 0}
@@ -341,12 +440,21 @@ export default function UserManagementModal({
                           {formatAlbanianDate(u.createdAt)}
                         </td>
                         <td className="px-4 py-3">
-                          <button
-                            onClick={() => setDeletingUser(u)}
-                            className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-semibold transition-colors"
-                          >
-                            Fshij
-                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setAdjustUserTarget(u)}
+                              className="px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-600 hover:text-white font-semibold transition-colors whitespace-nowrap"
+                            >
+                              ⚖ Pikët
+                            </button>
+                            <button
+                              onClick={() => setDeletingUser(u)}
+                              className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-semibold transition-colors"
+                            >
+                              Fshij
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -417,7 +525,7 @@ export default function UserManagementModal({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Roli</label>
                   <select
@@ -427,6 +535,23 @@ export default function UserManagementModal({
                   >
                     <option value="USER">USER (Student)</option>
                     <option value="ADMIN">ADMIN</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Kategoria (Niveli)
+                  </label>
+                  <select
+                    value={formData.level}
+                    onChange={(e) => setFormData({ ...formData, level: e.target.value })}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-[#007B3D] font-bold focus:border-[#007B3D]"
+                  >
+                    {DIFFICULTY_LEVELS.map((lvl) => (
+                      <option key={lvl} value={lvl}>
+                        {lvl}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -504,6 +629,16 @@ export default function UserManagementModal({
           </div>
         </div>
       )}
+      <PointAdjustmentDialog
+        isOpen={Boolean(adjustUserTarget)}
+        user={adjustUserTarget}
+        onClose={() => setAdjustUserTarget(null)}
+        onSaved={async (msg) => {
+          setNotice(msg);
+          await fetchUsers();
+          onUserCountChanged?.();
+        }}
+      />
     </div>
   );
 }

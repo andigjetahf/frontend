@@ -1,10 +1,16 @@
 services:
   frontend:
-    build: .
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_AUTH_SERVICE_URL: ${NEXT_PUBLIC_AUTH_SERVICE_URL:-}
+        NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-}
+        NEXT_PUBLIC_CTF_DOMAIN: ${NEXT_PUBLIC_CTF_DOMAIN:-ctf.andigjeta.com}
+        AUTH_SERVICE_INTERNAL_URL: ${AUTH_SERVICE_INTERNAL_URL:-http://192.168.200.11:4000}
+        BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://192.168.200.13:5000}
     restart: unless-stopped
     ports:
       - "3000:3000"
     env_file: .env
     environment:
       - NODE_ENV=production
-

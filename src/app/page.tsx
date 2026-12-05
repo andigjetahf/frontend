@@ -9,9 +9,9 @@ const TRACKS = [
     title: 'Web Application Security',
     badge: 'OWASP Top 10 · HTTP',
     level: 'Easy – Medium',
-    runtime: 'Proxmox LXC / Docker',
+    runtime: 'Mjedis Web i Izoluar',
     accent: 'from-[#007B3D] to-[#1D9A58]',
-    desc: 'Eksploro dobësi reale web si SQL Injection, XSS, Broken Access Control dhe API misconfigurations në mjedise të izoluara.',
+    desc: 'Eksploro dobësi reale web si SQL Injection, XSS, Broken Access Control dhe API misconfigurations në laboratorë të dedikuar.',
     icon: (
       <path
         strokeLinecap="round"
@@ -24,9 +24,9 @@ const TRACKS = [
     title: 'Network Security & Traffic Analysis',
     badge: 'TCP/IP · SSH · Scanning',
     level: 'Medium',
-    runtime: 'Proxmox LXC / VM',
+    runtime: 'Laborator Rrjeti',
     accent: 'from-[#005073] to-[#049FD9]',
-    desc: 'Praktiko skanimin e portave, analizën e shërbimeve të rrjetit dhe zbulimin e konfigurimeve të pasigurta me IP të dedikuar.',
+    desc: 'Praktiko skanimin e portave, analizën e shërbimeve të rrjetit dhe zbulimin e konfigurimeve të pasigurta në sesione të ndara.',
     icon: (
       <path
         strokeLinecap="round"
@@ -39,9 +39,9 @@ const TRACKS = [
     title: 'Linux & Privilege Escalation',
     badge: 'SSH Terminal · Sudo / Kernel',
     level: 'Medium – Hard',
-    runtime: 'Proxmox LXC / QEMU VM',
+    runtime: 'Sistem Linux i Dedikuar',
     accent: 'from-[#0B253A] to-[#007B3D]',
-    desc: 'Lidhu direkt me SSH në makina reale Linux, analizo shërbimet e sistemit, lejet e skedarëve dhe rrit privilegjet si profesionist.',
+    desc: 'Lidhu me SSH në mjedise praktike Linux, analizo shërbimet e sistemit, lejet e skedarëve dhe rrit privilegjet si profesionist.',
     icon: (
       <path
         strokeLinecap="round"
@@ -52,11 +52,11 @@ const TRACKS = [
   },
   {
     title: 'Digital Forensics & Blue Team',
-    badge: 'Logs · Wazuh · Incident Response',
+    badge: 'Logs · Incident Response',
     level: 'Medium',
-    runtime: 'Proxmox QEMU VM',
+    runtime: 'Laborator Analitik',
     accent: 'from-[#0F766E] to-[#049FD9]',
-    desc: 'Hezito dhe gjurmo sulmet përmes log-eve të sistemit, skedarëve të memories dhe sinjaleve të sigurisë në makina dedikuara.',
+    desc: 'Gjurmo incidentet përmes log-eve të sistemit, skedarëve të memories dhe sinjaleve të sigurisë në mjedise të dedikuara.',
     icon: (
       <path
         strokeLinecap="round"
@@ -69,9 +69,9 @@ const TRACKS = [
     title: 'Reverse Engineering & Binary',
     badge: 'ELF · Assembly · TCP',
     level: 'Hard',
-    runtime: 'Proxmox CT / TCP',
+    runtime: 'Shërbim i Dedikuar',
     accent: 'from-[#1E293B] to-[#4F46E5]',
-    desc: 'Decompilo dhe analizo binare, kupto rrjedhën e ekzekutimit dhe identifiko dobësitë e memories në shërbime TCP.',
+    desc: 'Dekompilo dhe analizo binare, kupto rrjedhën e ekzekutimit dhe identifiko dobësitë e memories në shërbime TCP.',
     icon: (
       <path
         strokeLinecap="round"
@@ -84,9 +84,9 @@ const TRACKS = [
     title: 'Cryptography & Active Defense',
     badge: 'TLS · Ciphers · Auth',
     level: 'Easy – Hard',
-    runtime: 'Proxmox CT / Web',
+    runtime: 'Mjedis Praktik',
     accent: 'from-[#B45309] to-[#D97706]',
-    desc: 'Testo implementime kriptografike, gjenerimin e çelësave, token-et JWT dhe protokollet e autentikimit në sfida praktike.',
+    desc: 'Testo implementime kriptografike, gjenerimin e çelësave, token-et dhe protokollet e autentikimit në sfida praktike.',
     icon: (
       <path
         strokeLinecap="round"
@@ -100,18 +100,18 @@ const TRACKS = [
 const STEPS = [
   {
     num: '01',
-    title: 'Identifikohu me Active Directory',
-    desc: 'Përdor llogarinë tënde ekzistuese të shkollës (LDAP / TLS) pa regjistrime të dyfishta. Sistemi sinkronizon rolin automatikisht.',
+    title: 'Identifikohu me Llogarinë Akademike',
+    desc: 'Përdor llogarinë tënde ekzistuese të shkollës pa regjistrime të dyfishta. Sistemi sinkronizon aksesin automatikisht.',
   },
   {
     num: '02',
-    title: 'Zgjedhja Inteligjente e Nyjes Proxmox',
-    desc: 'Core-Backend analizon ngarkesën live të pms1, pms2 dhe pms3 duke caktuar nyjen optimale me më shumë CPU dhe RAM të lirë.',
+    title: 'Caktimi Automatik i Burimeve',
+    desc: 'Platforma balancon automatikisht ngarkesën dhe cakton burimet optimale të laboratorit për sesionin tënd.',
   },
   {
     num: '03',
-    title: 'Klonim, Startim & High Availability',
-    desc: 'ChallengeHoste klonon VM ose CT nga shablloni, e starton, aktivizon Proxmox HA dhe të jep adresën IP ose komandën SSH.',
+    title: 'Nisja e Sesionit & Verifikimi',
+    desc: 'Brenda pak çastesh hapet mjedisi yt privat me akses të autorizuar Web ose SSH dhe pastrim automatik pas përfundimit.',
   },
 ];
 
@@ -151,7 +151,7 @@ export default function HomePage() {
                 </span>
               </div>
               <span className="text-[11px] text-slate-500 hidden sm:block -mt-0.5">
-                Datacenter CHF1 Virtual Labs
+                Virtual Cybersecurity Labs
               </span>
             </div>
           </Link>
@@ -164,8 +164,8 @@ export default function HomePage() {
             <a href="#si-funksionon" className="hover:text-[#007B3D] transition-colors">
               Si Funksionon
             </a>
-            <a href="#arkitektura" className="hover:text-[#007B3D] transition-colors">
-              Arkitektura CHF1
+            <a href="#platforma" className="hover:text-[#007B3D] transition-colors">
+              Siguria &amp; Mjedisi
             </a>
             <a href="#instruktoret" className="hover:text-[#007B3D] transition-colors">
               Për Instruktorët
@@ -224,9 +224,9 @@ export default function HomePage() {
               </h1>
 
               <p className="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl">
-                Lanso me një klikim kontejnerë LXC dhe makina virtuale të izoluara në klasterin tonë
-                Proxmox VE (CHF1). Çdo student merr mjedisin e vet me IP të dedikuar, lidhje
-                Web/SSH dhe mbrojtje High Availability.
+                Lanso me një klikim laboratorë praktikë për siguri kibernetike. Çdo student merr
+                mjedisin e vet të dedikuar me akses të autorizuar Web ose SSH dhe sesione me
+                kohëzgjatje të kontrolluar.
               </p>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
@@ -250,10 +250,10 @@ export default function HomePage() {
                   <span className="text-[#00B55E] font-bold">✓</span> Pa instalime lokale
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="text-[#00B55E] font-bold">✓</span> Mjedise të izoluara Proxmox
+                  <span className="text-[#00B55E] font-bold">✓</span> Laboratorë të dedikuar
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="text-[#00B55E] font-bold">✓</span> Active Directory Login
+                  <span className="text-[#00B55E] font-bold">✓</span> Llogari Akademike SSO
                 </span>
               </div>
             </div>
@@ -265,11 +265,11 @@ export default function HomePage() {
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#00B55E]" />
                     <span className="text-xs font-bold tracking-wide uppercase">
-                      Virtual Lab Preview · CHF1
+                      Pamje e Laboratorit Praktik
                     </span>
                   </div>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                    HA ACTIVE
+                    SESION AKTIV
                   </span>
                 </div>
 
@@ -280,50 +280,53 @@ export default function HomePage() {
                         Web Security · 500 Pikë
                       </span>
                       <h3 className="font-bold text-base text-slate-900 mt-0.5">
-                        OWASP Juice Shop Lab
+                        OWASP Web Security Lab
                       </h3>
                     </div>
                     <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-[#005073] border border-sky-200">
-                      pms1 · VMID 301
+                      Sesioni #1
                     </span>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-xs">
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                      <span className="text-slate-500 text-[10px] block">Runtime</span>
-                      <span className="font-bold text-slate-800">LXC (CT)</span>
+                      <span className="text-slate-500 text-[10px] block">Mjedisi</span>
+                      <span className="font-bold text-slate-800">I Dedikuar</span>
                     </div>
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                      <span className="text-slate-500 text-[10px] block">Burime</span>
-                      <span className="font-bold text-slate-800">1 vCPU · 1GB</span>
+                      <span className="text-slate-500 text-[10px] block">Protokolli</span>
+                      <span className="font-bold text-slate-800">HTTPS / SSH</span>
                     </div>
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                      <span className="text-slate-500 text-[10px] block">Storage</span>
-                      <span className="font-bold text-slate-800">TrueNas</span>
+                      <span className="text-slate-500 text-[10px] block">Kohëzgjatja</span>
+                      <span className="font-bold text-slate-800">60 Min TTL</span>
                     </div>
                   </div>
 
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center justify-between gap-2">
                     <div>
                       <span className="text-[10px] font-bold uppercase text-[#007B3D] block">
-                        Aksesi i Dedikuar
+                        Aksesi i Autentikuar
                       </span>
                       <span className="font-mono text-xs font-bold text-slate-800">
-                        http://192.168.200.162:3000
+                        Hyrje e mbrojtur pas sesionit të studentit
                       </span>
                     </div>
-                    <span className="text-[11px] font-bold bg-[#007B3D] text-white px-3 py-1.5 rounded-lg">
-                      Hap Lab ↗
-                    </span>
+                    <Link
+                      href={primaryHref}
+                      className="text-[11px] font-bold bg-[#007B3D] hover:bg-[#006632] text-white px-3 py-1.5 rounded-lg whitespace-nowrap"
+                    >
+                      {user ? 'Hap Panelin ↗' : 'Identifikohu →'}
+                    </Link>
                   </div>
 
-                  {/* Mini cluster nodes preview */}
+                  {/* Mini status footer */}
                   <div className="border-t border-slate-100 pt-3 flex items-center justify-between text-[11px] text-slate-500">
                     <span className="flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-[#007B3D]" />
-                      <strong className="text-slate-700">pms1 / pms2 / pms3</strong> Online
+                      <strong className="text-slate-700">Klasteri Akademik</strong> Aktiv
                     </span>
-                    <span className="font-semibold text-[#005073]">Smart Auto-Placement</span>
+                    <span className="font-semibold text-[#005073]">Vlerësim Dinamik</span>
                   </div>
                 </div>
               </div>
@@ -337,10 +340,10 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
             {[
-              { value: 'pms1 · pms2 · pms3', label: 'Klaster Multi-Nyje Proxmox CHF1' },
-              { value: 'LXC · QEMU · Docker', label: 'Arkitekturë Fleksibël Ekzekutimi' },
-              { value: 'HA + Auto-IP', label: 'Rindezje dhe Lidhje e Garantuar' },
-              { value: 'LDAP / AD SSO', label: 'Autentikim Akademik i Sigurt' },
+              { value: 'Klaster Multi-Nyje', label: 'Balancim Automatik i Ngarkesës' },
+              { value: 'Web · SSH · TCP', label: 'Lloje Fleksibël Laboratorësh' },
+              { value: 'Teoria e Lojërave', label: 'Pikëzim Dinamik i Drejtë' },
+              { value: 'SSO Akademik', label: 'Autentikim i Kontrolluar' },
             ].map((stat) => (
               <div key={stat.label} className="space-y-1">
                 <div className="text-lg sm:text-xl font-extrabold text-[#0B253A]">
@@ -464,28 +467,28 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Architecture Highlight (#arkitektura) */}
-      <section id="arkitektura" className="py-16">
+      {/* Platform & Security Highlight (#platforma) */}
+      <section id="platforma" className="py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="bg-[#0B253A] text-white rounded-3xl p-8 sm:p-12 shadow-academy-lg grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
               <span className="text-xs font-bold uppercase tracking-wider text-[#38BDF8]">
-                Infrastruktura CHF1
+                Mjedisi Akademik
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                Orkestrim i Dedikuar me Proxmox VE &amp; ChallengeHoste
+                Laboratorë të Dedikuar me Pastrim Automatik &amp; Vlerësim të Drejtë
               </h2>
               <p className="text-sm text-slate-300 leading-relaxed">
-                Ndërtuar mbi arkitekturë të shpërndarë me 5 shërbime: Auth Active Directory, Core
-                Backend me balancim ngarkese, PostgreSQL, Frontend dhe orkestruesi ChallengeHoste
-                (Container 119) që komunikon direkt me Proxmox Datacenter.
+                Çdo sesion laboratorik është i lidhur me llogarinë e studentit, kontrollohet me
+                kufij kohorë dhe pastrohet automatikisht pas përfundimit për të garantuar mjedis të
+                pastër për çdo ushtrim.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                 {[
-                  'Klonim asinkron pa timeout për makina LXC/VM',
-                  'Aktivizim automatik i Proxmox High Availability',
-                  'Zbulim automatik i IP-së DHCP në rrjetin localnetwork',
-                  'Pastrim automatik nga disku pas skadimit të TTL',
+                  'Sesione të dedikuara me kontroll aksesi për çdo student',
+                  'Verifikim me Flag, Kontroll Automatik ose Vlerësim Manual',
+                  'Pikëzim dinamik sipas Teorisë së Lojërave',
+                  'Pastrim automatik i resurseve pas skadimit të kohës',
                 ].map((pt) => (
                   <div key={pt} className="flex items-start gap-2 text-slate-200">
                     <span className="text-[#00B55E] font-bold">✓</span>
@@ -497,18 +500,18 @@ export default function HomePage() {
 
             <div className="lg:col-span-5 grid grid-cols-2 gap-3 text-xs">
               {[
-                { name: 'FrontEnd (CT 115)', role: 'Portali NetAcad UI', ip: '192.168.200.12' },
-                { name: 'AuthService (CT 116)', role: 'Windows AD / LDAP', ip: '192.168.200.11' },
-                { name: 'BackEnd (CT 118)', role: 'Placement & TTL API', ip: '192.168.200.13' },
-                { name: 'ChallengeHoste (CT 119)', role: 'Proxmox VE Engine', ip: '192.168.200.15' },
-              ].map((node) => (
+                { name: 'Akses i Autorizuar', role: 'Verifikim i sesionit për çdo laborator', tag: 'RBAC' },
+                { name: 'Nivele Vështirësie', role: 'Nga Easy deri në Legendary', tag: '5 Nivele' },
+                { name: 'Koha e Sesionit', role: 'Zgjatje e kontrolluar dhe auto-cleanup', tag: 'TTL' },
+                { name: 'Integriteti i Garës', role: 'Monitorim automatik i dorëzimeve', tag: 'Anti-Cheat' },
+              ].map((card) => (
                 <div
-                  key={node.name}
+                  key={card.name}
                   className="rounded-2xl bg-white/10 border border-white/15 p-4 space-y-1 backdrop-blur-sm"
                 >
-                  <div className="font-bold text-white">{node.name}</div>
-                  <div className="text-slate-300 text-[11px]">{node.role}</div>
-                  <div className="font-mono text-[11px] text-[#38BDF8] pt-1">{node.ip}</div>
+                  <div className="font-bold text-white">{card.name}</div>
+                  <div className="text-slate-300 text-[11px]">{card.role}</div>
+                  <div className="font-mono text-[11px] text-[#38BDF8] pt-1">{card.tag}</div>
                 </div>
               ))}
             </div>
@@ -525,12 +528,12 @@ export default function HomePage() {
                 Për Instruktorët &amp; Administratorët
               </span>
               <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-                Menaxhim i Plotë i Sfidave, Hardware-it dhe Përdoruesve
+                Menaxhim i Plotë i Sfidave, Vlerësimit dhe Studentëve
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Krijo sfida të reja direkt nga UI duke zgjedhur Template ID-në nga Proxmox, nyjen
-                burimore, CPU/RAM/Disk, Storage Pool (TrueNas, local-lvm), portën HTTP/SSH/TCP
-                dhe monitoro çdo instancë aktive në kohë reale.
+                Krijo dhe organizo sfida sipas nivelit, cakto metodën e verifikimit, rishiko
+                dorëzimet e studentëve dhe monitoro sesionet aktive në kohë reale nga paneli
+                administrativ.
               </p>
             </div>
 
@@ -539,7 +542,7 @@ export default function HomePage() {
                 href={primaryHref}
                 className="inline-flex items-center justify-center gap-2 bg-[#0B253A] hover:bg-[#133856] text-white font-bold text-sm px-6 py-3.5 rounded-xl shadow-sm transition-all"
               >
-                <span>{user ? 'Hap Panelin' : 'Hyr si Administrator / Student'}</span>
+                <span>{user ? 'Hap Panelin' : 'Hyr në Platformë'}</span>
                 <span>→</span>
               </Link>
             </div>
@@ -552,7 +555,7 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2.5 font-semibold text-slate-700">
             <span className="w-2.5 h-2.5 rounded-full bg-[#007B3D]" />
-            <span>CyberRange Academy · Datacenter CHF1</span>
+            <span>CyberRange Academy · Laboratorë Virtualë</span>
           </div>
           <div className="flex items-center gap-5">
             <a href="#katalogu" className="hover:text-[#007B3D]">

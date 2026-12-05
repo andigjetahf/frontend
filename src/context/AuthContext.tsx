@@ -11,7 +11,7 @@ import React, {
 import { jwtDecode } from 'jwt-decode';
 import { useRouter } from 'next/navigation';
 import type { JwtPayload } from '@/types';
-import { syncUser } from '@/lib/backendApi';
+import { syncUser, logoutSession } from '@/lib/backendApi';
 
 interface AuthContextValue {
   user: JwtPayload | null;
@@ -90,6 +90,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    logoutSession().catch(() => {
+      // Best-effort cookie clear
+    });
     localStorage.removeItem('ctf_token');
     setToken(null);
     setUser(null);
