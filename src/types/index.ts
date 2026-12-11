@@ -1058,6 +1058,7 @@ export interface PlatformBackupSnapshotInfo {
   exportedAt: string | null;
   exportedBy: string | null;
   bankIncluded: boolean;
+  siaIncluded?: boolean;
   counts: Record<string, number>;
 }
 
@@ -1072,7 +1073,144 @@ export interface PlatformRestoreResult {
   bankRequested?: boolean;
   bankRestored?: boolean;
   bankError?: string | null;
+  siaIncludedInBackup?: boolean;
+  willRestoreSia?: boolean;
+  siaRequested?: boolean;
+  siaRestored?: boolean;
+  siaError?: string | null;
   safetyBackupFile?: string | null;
   incomingCounts: Record<string, number>;
   currentCounts?: Record<string, number>;
+}
+
+// ============================================================================
+// Sia AI Assistant Types (CT 126)
+// ============================================================================
+
+export interface SiaStatusResponse {
+  botName: string;
+  roleTitle: string;
+  isEnabled: boolean;
+  cloudflareConfigured: boolean;
+  model: string;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+  isUnlimitedRole: boolean;
+  dateStr: string;
+  activeKnowledgeCount: number;
+  includePlatformContext: boolean;
+  activeChallenge: {
+    slug: string;
+    name: string;
+    category: string;
+    difficulty: string;
+  } | null;
+  accessibleChallenges: Array<{
+    slug: string;
+    name: string;
+    category: string;
+    difficulty: string;
+    isSolved: boolean;
+  }>;
+}
+
+export interface SiaConversationSummary {
+  id: string;
+  title: string;
+  challengeSlug?: string | null;
+  challengeName?: string | null;
+  messagesCount: number;
+  lastMessagePreview: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SiaMessageItem {
+  id: string;
+  conversationId: string;
+  userId: string;
+  role: 'USER' | 'ASSISTANT';
+  content: string;
+  modelUsed?: string | null;
+  knowledgeUsed?: Array<{
+    id: string;
+    title: string;
+    category: string;
+    challengeSlug?: string | null;
+  }> | null;
+  isAdminTest?: boolean;
+  createdAt: string;
+}
+
+export interface SiaConfigItem {
+  id: string;
+  botName: string;
+  isEnabled: boolean;
+  roleTitle: string;
+  behaviorPrompt: string;
+  rulesPrompt: string;
+  cloudflareModel: string;
+  temperature: number;
+  maxTokens: number;
+  dailyLimitPerUser: number;
+  includePlatformContext: boolean;
+  updatedBy?: string | null;
+  updatedAt: string;
+}
+
+export interface SiaKnowledgeItem {
+  id: string;
+  title: string;
+  category: string;
+  challengeSlug?: string | null;
+  sourceType: 'TEXT' | 'FILE';
+  sourceFileName?: string | null;
+  content: string;
+  isEnabled: boolean;
+  priority: number;
+  createdBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SiaAdminConfigResponse {
+  config: SiaConfigItem;
+  cloudflareConfigured: boolean;
+  recommendedModels: Array<{ id: string; label: string; recommended: boolean }>;
+  knowledgeCategories: string[];
+  availableChallenges: Array<{
+    slug: string;
+    name: string;
+    category: string;
+    difficulty: string;
+  }>;
+  defaults: {
+    behaviorPrompt: string;
+    rulesPrompt: string;
+  };
+}
+
+export interface SiaAdminStatsResponse {
+  dateStr: string;
+  cloudflareConfigured: boolean;
+  isEnabled: boolean;
+  dailyLimitPerUser: number;
+  totalKnowledge: number;
+  activeKnowledge: number;
+  totalConversations: number;
+  messagesToday: number;
+  activeUsersToday: number;
+  recentConversations: Array<{
+    id: string;
+    userId: string;
+    username: string;
+    displayName: string;
+    title: string;
+    challengeSlug?: string | null;
+    challengeName?: string | null;
+    messagesCount: number;
+    lastMessage: string;
+    updatedAt: string;
+  }>;
 }

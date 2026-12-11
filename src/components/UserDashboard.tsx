@@ -9,6 +9,7 @@ import type {
   NotificationItem,
   PlacementRecommendation,
   ScoreboardEntry,
+  SiaStatusResponse,
   TeamStandingsItem,
   UserTeamStateResponse,
 } from '@/types';
@@ -38,6 +39,7 @@ import {
 } from '@/lib/difficulty';
 import { getSafeChallengeLinks } from '@/lib/challengeLinks';
 import { getMyBankState } from '@/lib/bankApi';
+import { getMySiaStatus } from '@/lib/siaApi';
 import {
   formatDateTimeShort,
   formatDurationSeconds,
@@ -60,6 +62,7 @@ import InstanceCard from './InstanceCard';
 import ChallengeVerificationBox from './ChallengeVerificationBox';
 import Scoreboard from './Scoreboard';
 import BankUserModal from './BankUserModal';
+import SiaUserModal from './SiaUserModal';
 import TeamStandingsPanel from './TeamStandingsPanel';
 import StudentUpdatesAndReportModal from './StudentUpdatesAndReportModal';
 import clsx from 'clsx';
@@ -121,6 +124,8 @@ export default function UserDashboard() {
   const [mySolvedCount, setMySolvedCount] = useState(0);
   const [bankState, setBankState] = useState<BankUserStateResponse | null>(null);
   const [bankModalOpen, setBankModalOpen] = useState(false);
+  const [siaStatus, setSiaStatus] = useState<SiaStatusResponse | null>(null);
+  const [siaModalOpen, setSiaModalOpen] = useState(false);
   const [teamState, setTeamState] = useState<UserTeamStateResponse | null>(null);
   const [teamStandings, setTeamStandings] = useState<TeamStandingsItem[]>([]);
   const [activeStudentTab, setActiveStudentTab] = useState<'LABS' | 'TEAM'>('LABS');
@@ -159,7 +164,7 @@ export default function UserDashboard() {
     if (!silent) setLoadingData(true);
     if (!silent) setError(null);
     try {
-      const [cList, instStatus, rec, meProfile, histRes, sbList, bankRes, teamRes, teamSb, notifRes] =
+      const [cList, instStatus, rec, meProfile, histRes, sbList, bankRes, siaRes, teamRes, teamSb, notifRes] =
         await Promise.all([
           getChallenges(),
           getMyInstanceStatus(),
@@ -168,6 +173,7 @@ export default function UserDashboard() {
           getMyInstanceHistory(),
           getUserScoreboard(),
           getMyBankState().catch(() => null),
+          getMySiaStatus().catch(() => null),
           getMyTeamState().catch(() => null),
           getTeamScoreboard().catch(() => []),
           getMyNotifications().catch(() => ({ notifications: [], unreadCount: 0 })),
@@ -176,6 +182,7 @@ export default function UserDashboard() {
       setInstance(instStatus.instance);
       setPlacement(rec);
       setBankState(bankRes);
+      setSiaStatus(siaRes);
       setTeamState(teamRes);
       setTeamStandings(Array.isArray(teamSb) ? teamSb : []);
       setNotifications(notifRes.notifications);
@@ -512,12 +519,12 @@ export default function UserDashboard() {
               </div>
             </div>
 
-            {/* Bank, Team, Notifications/Report & Leaderboard Quick Actions */}
+            {/* Bank, Sia AI, Team, Notifications/Report & Leaderboard Quick Actions */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
               <button
                 type="button"
                 onClick={() => setBankModalOpen(true)}
-                className="sm:col-span-4 text-left bg-white/10 hover:bg-white/15 backdrop-blur border border-white/20 hover:border-amber-300/60 rounded-xl px-3.5 py-2.5 transition-all group"
+                className="sm:col-span-3 text-left bg-white/10 hover:bg-white/15 backdrop-blur border border-white/20 hover:border-amber-300/60 rounded-xl px-3.5 py-2.5 transition-all group"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[11px] uppercase tracking-wider text-amber-200 font-bold flex items-center gap-1.5">
@@ -525,39 +532,54 @@ export default function UserDashboard() {
                     <span>Banka</span>
                     {pendingBankCreditActions > 0 && (
                       <span className="px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[9px] font-extrabold">
-                        Veprim Kredie
+                        !
                       </span>
                     )}
                   </div>
                   <span className="text-[11px] font-bold text-[#38BDF8] group-hover:underline">
-                    Hap Bankën →
+                    →
                   </span>
                 </div>
                 {bankState ? (
-                  <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
-                    <div className="flex flex-wrap items-center gap-x-2.5 font-mono">
-                      <span className="text-amber-200 font-bold">
-                        Cu: {bankState.account.copper.toLocaleString('en-US', { maximumFractionDigits: 2 })}
-                      </span>
-                      <span className="text-slate-200 font-bold">
-                        Ag: {bankState.account.silver.toLocaleString('en-US', { maximumFractionDigits: 3 })}
-                      </span>
-                      <span className="text-yellow-300 font-bold">
-                        Au: {bankState.account.gold.toLocaleString('en-US', { maximumFractionDigits: 4 })}
-                      </span>
-                      <span className="text-sky-200 font-bold">
-                        Pt: {bankState.account.platinum.toLocaleString('en-US', { maximumFractionDigits: 4 })}
-                      </span>
-                    </div>
-                    <span className="text-[10px] text-slate-300">
-                      Vlera: <strong className="text-[#00B55E]">${bankState.account.portfolioUsd.toFixed(2)}</strong>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-mono text-amber-200 font-bold truncate">
+                      Cu: {bankState.account.copper.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                    </span>
+                    <span className="text-[10px] text-[#00B55E] font-bold">
+                      ${bankState.account.portfolioUsd.toFixed(2)}
                     </span>
                   </div>
                 ) : (
-                  <div className="mt-1 text-xs text-slate-300">
-                    Bakër, Argjend, Ar, Platin · Konverto ose kërko kredi
+                  <div className="mt-1 text-[11px] text-slate-300 truncate">
+                    Bakër · Argjend · Ar
                   </div>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSiaModalOpen(true)}
+                className="sm:col-span-3 text-left bg-white/10 hover:bg-white/15 backdrop-blur border border-white/20 hover:border-[#38BDF8]/60 rounded-xl px-3.5 py-2.5 transition-all group"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] uppercase tracking-wider text-[#38BDF8] font-bold flex items-center gap-1.5">
+                    <span>🤖</span>
+                    <span>{siaStatus?.botName || 'Sia AI'}</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-[#00B55E] group-hover:underline">
+                    Pyet →
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] text-slate-200 flex items-center justify-between gap-2">
+                  <span className="truncate">Asistente AI</span>
+                  <span className="font-mono text-[10px] font-bold text-emerald-300 shrink-0">
+                    {siaStatus
+                      ? siaStatus.isUnlimitedRole
+                        ? 'Admin'
+                        : `${siaStatus.remainingToday}/${siaStatus.dailyLimit} sot`
+                      : '10/10 sot'}
+                  </span>
+                </div>
               </button>
 
               <button
@@ -566,7 +588,7 @@ export default function UserDashboard() {
                   setActiveStudentTab((prev) => (prev === 'TEAM' ? 'LABS' : 'TEAM'))
                 }
                 className={clsx(
-                  'sm:col-span-3 rounded-xl px-3.5 py-2.5 border transition-colors flex items-center justify-between gap-2 text-xs font-bold',
+                  'sm:col-span-2 rounded-xl px-3 py-2.5 border transition-colors flex items-center justify-between gap-1.5 text-xs font-bold',
                   activeStudentTab === 'TEAM'
                     ? 'bg-white text-[#0B253A] border-white'
                     : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
@@ -575,10 +597,10 @@ export default function UserDashboard() {
                 <span className="truncate">
                   {teamState?.team && TEAM_META[teamState.team]
                     ? `🛡 ${TEAM_META[teamState.team].shortLabel}`
-                    : '🛡 Ekipi & PDF'}
+                    : '🛡 Ekipi'}
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-[#049FD9] text-white font-mono text-[10px]">
-                  {teamState?.projects.length ?? 0} PDF
+                  {teamState?.projects.length ?? 0}
                 </span>
               </button>
 
@@ -588,9 +610,9 @@ export default function UserDashboard() {
                   setUpdatesModalTab('NOTIFICATIONS');
                   setUpdatesModalOpen(true);
                 }}
-                className="sm:col-span-3 rounded-xl px-3.5 py-2.5 border bg-white/10 hover:bg-white/20 text-white border-white/20 transition-colors flex items-center justify-between gap-2 text-xs font-bold"
+                className="sm:col-span-2 rounded-xl px-3 py-2.5 border bg-white/10 hover:bg-white/20 text-white border-white/20 transition-colors flex items-center justify-between gap-1.5 text-xs font-bold"
               >
-                <span className="truncate">📢 Njoftime / Raport</span>
+                <span className="truncate">📢 Njoftime</span>
                 {unreadNotifsCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold">
                     {unreadNotifsCount}
@@ -1741,6 +1763,12 @@ export default function UserDashboard() {
         isOpen={bankModalOpen}
         onClose={() => setBankModalOpen(false)}
         onDataChanged={() => void fetchData(true)}
+      />
+
+      <SiaUserModal
+        isOpen={siaModalOpen}
+        onClose={() => setSiaModalOpen(false)}
+        onStatusLoaded={(st) => setSiaStatus(st)}
       />
 
       <StudentUpdatesAndReportModal

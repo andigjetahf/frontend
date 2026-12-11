@@ -11,6 +11,10 @@ const bankInternalUrl = (
   process.env.BANK_INTERNAL_URL || 'http://192.168.200.17:5060'
 ).replace(/\/+$/, '');
 
+const siaInternalUrl = (
+  process.env.SIA_INTERNAL_URL || 'http://192.168.200.16:5070'
+).replace(/\/+$/, '');
+
 const nextConfig = {
   output: 'standalone',
   experimental: {
@@ -31,6 +35,10 @@ const nextConfig = {
       {
         source: '/api/bank/:path*',
         destination: `${bankInternalUrl}/api/bank/:path*`,
+      },
+      {
+        source: '/api/sia/:path*',
+        destination: `${siaInternalUrl}/api/sia/:path*`,
       },
       {
         source: '/api/:path*',

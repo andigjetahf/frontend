@@ -1054,6 +1054,7 @@ export async function restorePlatformTotal(payload: {
   mode: 'merge' | 'replace_all';
   dryRun?: boolean;
   restoreBank?: boolean;
+  restoreSia?: boolean;
 }): Promise<PlatformRestoreResult> {
   const response = await backendApi.post<PlatformRestoreResult>('/api/admin/restore', payload, {
     timeout: 120000,

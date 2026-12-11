@@ -109,6 +109,7 @@ export default function PlatformOperationsModal({
   const [selectedSnapshot, setSelectedSnapshot] = useState('');
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace_all'>('merge');
   const [restoreBank, setRestoreBank] = useState(true);
+  const [restoreSia, setRestoreSia] = useState(true);
   const [restorePreview, setRestorePreview] = useState<PlatformRestoreResult | null>(null);
 
   const loadAllData = useCallback(async () => {
@@ -335,6 +336,7 @@ export default function PlatformOperationsModal({
         mode: restoreMode,
         dryRun,
         restoreBank,
+        restoreSia,
       });
 
       if (dryRun) {
@@ -344,7 +346,9 @@ export default function PlatformOperationsModal({
         setNotice(
           `Restore Total u krye me sukses (${res.mode}). Safety backup: ${
             res.safetyBackupFile || '—'
-          }${res.bankError ? ` (Vërejtje Banka: ${res.bankError})` : ''}`
+          }${res.bankError ? ` (Vërejtje Banka: ${res.bankError})` : ''}${
+            res.siaError ? ` (Vërejtje Sia: ${res.siaError})` : ''
+          }`
         );
         await loadAllData();
         onDataChanged?.();
@@ -1067,6 +1071,7 @@ export default function PlatformOperationsModal({
                                   {formatDateTimeShort(s.createdAt)} · {formatFileSize(s.sizeBytes)}{' '}
                                   · {s.counts.users ?? 0} përd. · {s.counts.challenges ?? 0} sfida
                                   {s.bankIncluded ? ' · +Banka' : ''}
+                                  {s.siaIncluded ? ' · +Sia' : ''}
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
@@ -1192,14 +1197,24 @@ export default function PlatformOperationsModal({
                         </select>
                       </div>
 
-                      <label className="flex items-center gap-2 pt-5 font-semibold text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={restoreBank}
-                          onChange={(e) => setRestoreBank(e.target.checked)}
-                        />
-                        <span>Rikthe edhe databazën e Bankës</span>
-                      </label>
+                      <div className="flex flex-col gap-2 pt-3 font-semibold text-slate-700">
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={restoreBank}
+                            onChange={(e) => setRestoreBank(e.target.checked)}
+                          />
+                          <span>Rikthe edhe databazën e Bankës</span>
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={restoreSia}
+                            onChange={(e) => setRestoreSia(e.target.checked)}
+                          />
+                          <span>Rikthe edhe databazën e Sia AI</span>
+                        </label>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2">

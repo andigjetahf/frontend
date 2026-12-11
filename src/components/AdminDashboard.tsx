@@ -12,6 +12,7 @@ import type {
   Instance,
   ProxmoxNode,
   ScoreboardEntry,
+  SiaAdminStatsResponse,
   SubmissionItem,
   VerificationRequestItem,
 } from '@/types';
@@ -44,6 +45,7 @@ import {
 } from '@/lib/formatHistory';
 import { TEAM_META, formatFileSize, getTeamVerdictBadge } from '@/lib/teamMeta';
 import { getAdminBankOverview } from '@/lib/bankApi';
+import { getAdminSiaStats } from '@/lib/siaApi';
 import Scoreboard from './Scoreboard';
 import UserManagementModal from './UserManagementModal';
 import ChallengeManagementModal from './ChallengeManagementModal';
@@ -51,6 +53,7 @@ import ActiveInstancesModal from './ActiveInstancesModal';
 import AttemptHistoryModal from './AttemptHistoryModal';
 import VerificationScoringModal from './VerificationScoringModal';
 import BankAdminModal from './BankAdminModal';
+import SiaAdminModal from './SiaAdminModal';
 import LeaderboardManagementModal from './LeaderboardManagementModal';
 import TeamManagementModal from './TeamManagementModal';
 import TeamStandingsPanel from './TeamStandingsPanel';
@@ -182,6 +185,8 @@ export default function AdminDashboard() {
   const [challengeModalOpen, setChallengeModalOpen] = useState(false);
   const [bankModalOpen, setBankModalOpen] = useState(false);
   const [bankOverview, setBankOverview] = useState<BankAdminOverviewResponse | null>(null);
+  const [siaModalOpen, setSiaModalOpen] = useState(false);
+  const [siaStats, setSiaStats] = useState<SiaAdminStatsResponse | null>(null);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [teamModalTab, setTeamModalTab] = useState<'MEMBERS' | 'PROJECTS'>('MEMBERS');
   const [teamOverview, setTeamOverview] = useState<AdminTeamsOverviewResponse | null>(null);
@@ -230,7 +235,7 @@ export default function AdminDashboard() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [ov, inst, hist, sb, proxNodes, revRes, subList, blocksRes, bankOv, teamsRes] =
+      const [ov, inst, hist, sb, proxNodes, revRes, subList, blocksRes, bankOv, siaOv, teamsRes] =
         await Promise.all([
           getAdminOverview(),
           getAllInstances(),
@@ -241,6 +246,7 @@ export default function AdminDashboard() {
           getAdminSubmissions(),
           getAdminChallengeBlocks('ALL'),
           getAdminBankOverview().catch(() => null),
+          getAdminSiaStats().catch(() => null),
           getAdminTeamsOverview().catch(() => null),
         ]);
       setOverview(ov);
@@ -258,6 +264,7 @@ export default function AdminDashboard() {
       setChallengeBlocks(blocksRes.items);
       setBlockedCount(blocksRes.blockedCount);
       setBankOverview(bankOv);
+      setSiaStats(siaOv);
       setTeamOverview(teamsRes);
     } catch {
       if (!silent) setError('Dështoi marrja e telemetrisë administrative.');
@@ -489,6 +496,18 @@ export default function AdminDashboard() {
               {(bankOverview?.actionableCreditsCount ?? 0) > 0 && (
                 <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B253A] text-amber-300">
                   {bankOverview?.actionableCreditsCount}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setSiaModalOpen(true)}
+              className="inline-flex items-center gap-2 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-[#0B253A] px-4 py-2.5 rounded-xl shadow-sm transition-all"
+            >
+              <span>🤖</span>
+              <span>Sia AI</span>
+              {(siaStats?.messagesToday ?? 0) > 0 && (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B253A] text-emerald-300">
+                  {siaStats?.messagesToday}
                 </span>
               )}
             </button>
@@ -1769,6 +1788,12 @@ export default function AdminDashboard() {
       <BankAdminModal
         isOpen={bankModalOpen}
         onClose={() => setBankModalOpen(false)}
+        onDataChanged={() => void fetchAll(true)}
+      />
+
+      <SiaAdminModal
+        isOpen={siaModalOpen}
+        onClose={() => setSiaModalOpen(false)}
         onDataChanged={() => void fetchAll(true)}
       />
 
