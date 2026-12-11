@@ -1,4 +1,6 @@
 export type UserRole = 'ADMIN' | 'USER';
+export type TeamType = 'RED' | 'PURPLE' | 'BLUE';
+export type TeamVerdictStatus = 'PENDING' | 'WON' | 'LOST';
 export type AuthStatus =
   | 'SUCCESS'
   | 'MUST_CHANGE_PASSWORD'
@@ -6,6 +8,7 @@ export type AuthStatus =
   | 'ACCOUNT_LOCKED'
   | 'ACCOUNT_EXPIRED'
   | 'UNAUTHORIZED_GROUP'
+  | 'MAINTENANCE_MODE'
   | 'SERVICE_ERROR';
 export type InstanceStatus =
   | 'PROVISIONING'
@@ -22,12 +25,23 @@ export interface User {
   displayName: string;
   role: UserRole;
   level?: string;
+  team?: TeamType | null;
+  isTester?: boolean;
+  impersonatedBy?: {
+    id: string;
+    username: string;
+    displayName: string;
+  } | null;
   preferredNode?: string;
   assignedNode?: string | null;
   totalPoints?: number;
+  historicalPoints?: number;
+  convertedPoints?: number;
   submissionPoints?: number;
+  teamPoints?: number;
   adjustmentPoints?: number;
   solvedCount?: number;
+  teamWinsCount?: number;
   rank?: number | null;
   totalRanked?: number;
   pendingReviewCount?: number;
@@ -40,14 +54,20 @@ export interface AdminUser {
   displayName: string;
   role: UserRole;
   level?: string;
+  team?: TeamType | null;
+  isTester?: boolean;
   preferredNode?: string;
   assignedNode?: string | null;
   createdAt: string;
   updatedAt: string;
   instancesCount?: number;
   solvedCount?: number;
+  teamWinsCount?: number;
   submissionPoints?: number;
+  teamPoints?: number;
   adjustmentPoints?: number;
+  historicalPoints?: number;
+  convertedPoints?: number;
   totalPoints?: number;
 }
 
@@ -57,6 +77,12 @@ export interface JwtPayload {
   email: string;
   displayName: string;
   role: UserRole;
+  isTester?: boolean;
+  impersonatedBy?: {
+    id: string;
+    username: string;
+    displayName: string;
+  };
   ldapDn: string;
   iss: string;
   exp: number;
@@ -196,6 +222,7 @@ export interface Challenge {
   difficulty: string;
   points: number;
   isEnabled?: boolean;
+  targetTeam?: TeamType | null;
   runtimeType?: ChallengeRuntime;
   proxmoxNode?: string;
   templateNode?: string | null;
@@ -383,6 +410,15 @@ export interface AdminOverview {
   blockedChallengesCount?: number;
   topLeaderScore?: number;
   topLeaderName?: string | null;
+  redMembersCount?: number;
+  purpleMembersCount?: number;
+  blueMembersCount?: number;
+  pendingTeamProjectsCount?: number;
+  teamWinsCount?: number;
+  testersCount?: number;
+  openBugReportsCount?: number;
+  activeNotificationsCount?: number;
+  maintenanceEnabled?: boolean;
 }
 
 export interface ChallengeBlockItem {
@@ -427,15 +463,433 @@ export interface VerificationResultResponse {
   submission?: SubmissionItem;
 }
 
+export interface ScoreboardBankSummary {
+  copper: number;
+  silver: number;
+  gold: number;
+  platinum: number;
+  portfolioUsd: number;
+}
+
 export interface ScoreboardEntry {
   rank: number;
   userId: string;
   username: string;
   displayName: string;
+  team?: TeamType | null;
   totalPoints: number;
+  historicalPoints?: number;
+  activePoints?: number;
+  convertedPoints?: number;
   submissionPoints?: number;
+  teamPoints?: number;
+  teamWinsCount?: number;
   adjustmentPoints?: number;
   solvedCount: number;
+  bank?: ScoreboardBankSummary | null;
+}
+
+export interface TeamStandingsItem {
+  team: TeamType;
+  label: string;
+  memberCount: number;
+  winsCount: number;
+  lossesCount: number;
+  pendingCount: number;
+  totalPointsAwarded: number;
+}
+
+export interface TeamMemberItem {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  role: UserRole;
+  level: string;
+  team: TeamType | null;
+  totalPoints?: number;
+  activePoints?: number;
+  teamPoints?: number;
+  teamWinsCount?: number;
+  solvedCount?: number;
+}
+
+export interface TeamProjectAwardDetail {
+  id: string;
+  userId: string;
+  points: number;
+  createdAt: string;
+  user?: {
+    id: string;
+    username: string;
+    displayName: string;
+  };
+}
+
+export interface TeamChallengeProjectItem {
+  id: string;
+  team: TeamType;
+  title: string;
+  description?: string | null;
+  challengeId?: string | null;
+  uploadedById: string;
+  pdfFileName: string;
+  pdfMimeType: string;
+  pdfSizeBytes: number;
+  status: TeamVerdictStatus;
+  totalPointsAwarded: number;
+  pointsPerMember: number;
+  memberCountAtVerdict: number;
+  adminNotes?: string | null;
+  reviewedById?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  uploadedBy?: {
+    id: string;
+    username: string;
+    displayName: string;
+    email?: string;
+  };
+  challenge?: {
+    id: string;
+    slug: string;
+    name: string;
+    category: string;
+    difficulty: string;
+    points: number;
+    targetTeam?: TeamType | null;
+    isEnabled?: boolean;
+  } | null;
+  awards?: TeamProjectAwardDetail[];
+}
+
+export interface UserTeamStateResponse {
+  team: TeamType | null;
+  teamLabel: string | null;
+  members: TeamMemberItem[];
+  projects: TeamChallengeProjectItem[];
+  standings: TeamStandingsItem[];
+  availableChallenges: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    category: string;
+    difficulty: string;
+    points: number;
+    targetTeam?: TeamType | null;
+  }>;
+  stats: {
+    memberCount: number;
+    winsCount: number;
+    lossesCount: number;
+    pendingCount: number;
+    totalPointsAwarded: number;
+  };
+}
+
+export interface AdminTeamsOverviewResponse {
+  teams: {
+    RED: TeamMemberItem[];
+    PURPLE: TeamMemberItem[];
+    BLUE: TeamMemberItem[];
+    UNASSIGNED: TeamMemberItem[];
+  };
+  standings: TeamStandingsItem[];
+  projects: TeamChallengeProjectItem[];
+  challenges: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    category: string;
+    difficulty: string;
+    points: number;
+    targetTeam?: TeamType | null;
+    isEnabled: boolean;
+  }>;
+  counts: {
+    red: number;
+    purple: number;
+    blue: number;
+    unassigned: number;
+    pendingProjects: number;
+    wonProjects: number;
+    lostProjects: number;
+  };
+}
+
+export type BankCoinType = 'COPPER' | 'SILVER' | 'GOLD' | 'PLATINUM';
+
+export type BankCreditStatus =
+  | 'PENDING'
+  | 'CONDITION_SET'
+  | 'CONDITION_ACCEPTED'
+  | 'AWAITING_PROOF'
+  | 'DISBURSEMENT_SCHEDULED'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'REPAID';
+
+export type BankCreditApprovalMode = 'UNCONDITIONAL' | 'CONDITIONAL';
+export type BankCreditChoice = 'INTEREST' | 'ACTIVITY' | 'DECLINED';
+
+export interface BankAccountInfo {
+  userId: string;
+  username: string;
+  displayName: string;
+  copper: number;
+  silver: number;
+  gold: number;
+  platinum: number;
+  debtCopper: number;
+  debtSilver: number;
+  debtGold: number;
+  debtPlatinum: number;
+  totalConvertedPoints: number;
+  lastConvertedAt?: string | null;
+  portfolioUsd: number;
+  debtUsd: number;
+}
+
+export interface BankMetalRateDetail {
+  code: BankCoinType;
+  nameSq: string;
+  symbol: string;
+  usdPerGram: number;
+}
+
+export interface BankRatesInfo {
+  rateDate: string;
+  copperPerPoint: number;
+  source: string;
+  fetchedAt: string;
+  lockedUntil: string;
+  metals: BankMetalRateDetail[];
+  ratesUsdPerGram: Record<BankCoinType, number>;
+}
+
+export interface BankTransactionItem {
+  id: string;
+  userId: string;
+  type:
+    | 'DAILY_POINTS_CONVERSION'
+    | 'COIN_EXCHANGE'
+    | 'CREDIT_DISBURSED'
+    | 'CREDIT_REPAYMENT'
+    | 'ADMIN_ADJUSTMENT';
+  fromCoin?: string | null;
+  toCoin?: string | null;
+  fromAmount: number;
+  toAmount: number;
+  pointsConverted: number;
+  note?: string | null;
+  createdById?: string | null;
+  createdAt: string;
+  account?: {
+    username: string;
+    displayName: string;
+  };
+}
+
+export interface BankCreditRequestItem {
+  id: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  coin: BankCoinType;
+  amount: number;
+  reason: string;
+  status: BankCreditStatus;
+  approvalMode?: BankCreditApprovalMode | null;
+  offerInterestEnabled?: boolean;
+  interestRatePercent?: number | null;
+  autoDisburseDelayMinutes?: number | null;
+  autoDisburseAt?: string | null;
+  repaymentDueDate?: string | null;
+  offerActivityEnabled?: boolean;
+  conditionText?: string | null;
+  conditionDueDate?: string | null;
+  conditionChallengeSlug?: string | null;
+  userChoice?: BankCreditChoice | null;
+  userResponseNote?: string | null;
+  conditionAcceptedAt?: string | null;
+  proofText?: string | null;
+  proofSubmittedAt?: string | null;
+  totalDueAmount?: number;
+  disbursedAt?: string | null;
+  adminNote?: string | null;
+  reviewedById?: string | null;
+  reviewedAt?: string | null;
+  repaidAmount: number;
+  repaidAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PointConversionHistoryItem {
+  id: string;
+  settlementDate: string;
+  pointsConverted: number;
+  copperAwarded: number;
+  createdAt: string;
+}
+
+export interface BankUserStateResponse {
+  account: BankAccountInfo;
+  rates: BankRatesInfo;
+  transactions: BankTransactionItem[];
+  creditRequests: BankCreditRequestItem[];
+  pointsSummary: {
+    activePoints: number;
+    historicalPoints: number;
+    convertedPoints: number;
+    submissionPoints: number;
+    teamPoints?: number;
+    adjustmentPoints: number;
+    solvedCount: number;
+    teamWinsCount?: number;
+  } | null;
+  pointHistory: {
+    submissions: Array<{
+      id: string;
+      challengeId: string;
+      challengeName: string;
+      challengeSlug: string;
+      verificationMethod: string;
+      points: number;
+      notes: string | null;
+      solvedAt: string;
+    }>;
+    teamAwards?: Array<{
+      id: string;
+      projectId: string;
+      projectTitle: string;
+      team: TeamType;
+      points: number;
+      note: string | null;
+      createdAt: string;
+    }>;
+    adjustments: Array<{
+      id: string;
+      deltaPoints: number;
+      reason: string;
+      createdAt: string;
+    }>;
+    conversions: PointConversionHistoryItem[];
+  } | null;
+}
+
+export interface BankAdminOverviewResponse {
+  totalAccounts: number;
+  pendingCreditsCount: number;
+  conditionSetCount: number;
+  conditionAcceptedCount: number;
+  awaitingProofCount?: number;
+  scheduledDisbursementCount?: number;
+  actionableCreditsCount: number;
+  approvedCreditsCount: number;
+  transactionsCount: number;
+  totals: {
+    copper: number;
+    silver: number;
+    gold: number;
+    platinum: number;
+    wealthUsd: number;
+  };
+  todayRate: {
+    rateDate: string;
+    copperUsdPerGram: number;
+    silverUsdPerGram: number;
+    goldUsdPerGram: number;
+    platinumUsdPerGram: number;
+    copperPerPoint: number;
+    source: string;
+    fetchedAt: string;
+    lockedUntil: string;
+  };
+  settlementLogs: Array<{
+    id: string;
+    settlementDate: string;
+    usersProcessed: number;
+    totalPointsConverted: number;
+    totalCopperIssued: number;
+    status: string;
+    executedAt: string;
+  }>;
+}
+
+export interface BankAdminUserRow {
+  userId: string;
+  username: string;
+  displayName: string;
+  email: string;
+  role: UserRole;
+  level: string;
+  team?: TeamType | null;
+  activePoints: number;
+  historicalPoints: number;
+  convertedPoints: number;
+  teamPoints?: number;
+  solvedCount: number;
+  teamWinsCount?: number;
+  balances: {
+    copper: number;
+    silver: number;
+    gold: number;
+    platinum: number;
+  };
+  debt: {
+    copper: number;
+    silver: number;
+    gold: number;
+    platinum: number;
+  };
+  portfolioUsd: number;
+  debtUsd: number;
+  lastConvertedAt?: string | null;
+  pendingCredits: number;
+  activeDebtCredits: number;
+}
+
+export interface BankAdminUserHistoryResponse {
+  account: BankAccountInfo | null;
+  transactions: BankTransactionItem[];
+  creditRequests: BankCreditRequestItem[];
+  pointsSummary: {
+    activePoints: number;
+    historicalPoints: number;
+    convertedPoints: number;
+    submissionPoints: number;
+    teamPoints?: number;
+    adjustmentPoints: number;
+    solvedCount: number;
+    teamWinsCount?: number;
+  } | null;
+  submissions: Array<{
+    id: string;
+    challengeId: string;
+    challengeName: string;
+    verificationMethod: string;
+    points: number;
+    notes: string | null;
+    solvedAt: string;
+  }>;
+  teamAwards?: Array<{
+    id: string;
+    projectId: string;
+    projectTitle: string;
+    team: TeamType;
+    points: number;
+    note: string | null;
+    createdAt: string;
+  }>;
+  adjustments: Array<{
+    id: string;
+    deltaPoints: number;
+    reason: string;
+    createdAt: string;
+  }>;
+  conversions: PointConversionHistoryItem[];
 }
 
 export interface AuthResponse {
@@ -488,4 +942,137 @@ export interface PlacementRecommendation {
     activeCtfInstances: number;
     reason: string;
   }[];
+}
+
+export type NotificationTargetType = 'ALL' | 'LEVEL' | 'CHALLENGE' | 'TEAM';
+export type NotificationSeverity = 'INFO' | 'SUCCESS' | 'WARNING' | 'URGENT';
+export type ReportCategory = 'VIOLATION' | 'BUG';
+export type ReportStatus = 'OPEN' | 'REVIEWING' | 'RESOLVED' | 'DISMISSED';
+
+export interface MaintenanceStatus {
+  maintenanceEnabled: boolean;
+  maintenanceMessage: string | null;
+  maintenanceUpdatedBy?: string | null;
+  maintenanceUpdatedAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface TesterUserItem {
+  id: string;
+  username: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  isTester: boolean;
+  inActiveDirectoryNow: boolean | null;
+  level: string;
+  team: TeamType | null;
+  assignedNode: string | null;
+  instancesCount: number;
+  solvedCount: number;
+  totalPoints: number;
+  createdAt: string;
+}
+
+export interface AdminTestersResponse {
+  adReachable: boolean;
+  adError: string | null;
+  testerGroupDn: string;
+  testers: TesterUserItem[];
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  severity: NotificationSeverity;
+  targetType: NotificationTargetType;
+  targetLevel?: string | null;
+  targetChallengeId?: string | null;
+  targetChallenge?: {
+    id: string;
+    name: string;
+    slug: string;
+    difficulty: string;
+    targetTeam?: TeamType | null;
+  } | null;
+  targetTeam?: TeamType | null;
+  isActive?: boolean;
+  expiresAt?: string | null;
+  createdById?: string;
+  createdByName: string;
+  createdAt: string;
+  readsCount?: number;
+  isRead?: boolean;
+  readAt?: string | null;
+}
+
+export interface BugReportItem {
+  id: string;
+  userId: string;
+  category: ReportCategory;
+  title: string;
+  description: string;
+  challengeId?: string | null;
+  challenge?: {
+    id: string;
+    name: string;
+    slug: string;
+  } | null;
+  pageContext?: string | null;
+  pdfFileName?: string | null;
+  pdfSizeBytes?: number | null;
+  hasPdf?: boolean;
+  status: ReportStatus;
+  adminReply?: string | null;
+  reviewedById?: string | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  user?: {
+    id: string;
+    username: string;
+    displayName: string;
+    email?: string;
+    level?: string;
+    team?: TeamType | null;
+  };
+}
+
+export interface AdminBugReportsResponse {
+  reports: BugReportItem[];
+  counts: {
+    open: number;
+    reviewing: number;
+    resolved: number;
+    dismissed: number;
+    total: number;
+  };
+}
+
+export interface PlatformBackupSnapshotInfo {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+  exportedAt: string | null;
+  exportedBy: string | null;
+  bankIncluded: boolean;
+  counts: Record<string, number>;
+}
+
+export interface PlatformRestoreResult {
+  success?: boolean;
+  dryRun?: boolean;
+  mode: 'merge' | 'replace_all';
+  exportedAt?: string;
+  exportedBy?: string;
+  bankIncludedInBackup?: boolean;
+  willRestoreBank?: boolean;
+  bankRequested?: boolean;
+  bankRestored?: boolean;
+  bankError?: string | null;
+  safetyBackupFile?: string | null;
+  incomingCounts: Record<string, number>;
+  currentCounts?: Record<string, number>;
 }

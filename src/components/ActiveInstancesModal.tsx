@@ -48,8 +48,8 @@ export default function ActiveInstancesModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+      <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl w-full max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-1.5rem)] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="px-6 py-4 bg-[#0B253A] text-white flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -158,11 +158,17 @@ export default function ActiveInstancesModal({
                                 {inst.proxmoxNode || 'pms1'} · VMID {inst.vmid}
                               </span>
                               {inst.ipAddress && (
-                                <span className="block text-slate-500">{inst.ipAddress}</span>
+                                <span className="block text-slate-500">
+                                  {inst.ipAddress}
+                                  {inst.internalPort ? `:${inst.internalPort}` : ''}
+                                </span>
                               )}
                             </div>
                           ) : (
-                            <span className="text-sky-700 font-semibold">Docker @192.168.200.15</span>
+                            <span className="text-sky-700 font-semibold">
+                              Docker @{inst.ipAddress || '192.168.200.15'}
+                              {inst.internalPort ? `:${inst.internalPort}` : ''}
+                            </span>
                           )}
                         </td>
                         <td className="px-4 py-3">
@@ -180,8 +186,8 @@ export default function ActiveInstancesModal({
                           </span>
                         </td>
                         <td className="px-4 py-3 font-mono">
-                          {inst.stats ? (
-                            <div>
+                          {inst.stats && (
+                            <div className="mb-1">
                               <span className="font-bold text-[#007B3D] mr-2">
                                 {inst.stats.cpuPercent.toFixed(1)}%
                               </span>
@@ -189,10 +195,22 @@ export default function ActiveInstancesModal({
                                 {inst.stats.memoryMB}/{inst.stats.memoryLimitMB}MB
                               </span>
                             </div>
-                          ) : (
-                            <span className="text-slate-600 max-w-xs truncate block">
-                              {inst.connectionUrl || inst.hostUrl || 'Proxmox VE'}
-                            </span>
+                          )}
+                          {(inst.connectionUrl || inst.hostUrl) && (
+                            (inst.connectionUrl || inst.hostUrl || '').startsWith('http') ? (
+                              <a
+                                href={inst.connectionUrl || inst.hostUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[#005073] hover:text-[#049FD9] hover:underline max-w-xs truncate block"
+                              >
+                                {inst.connectionUrl || inst.hostUrl} ↗
+                              </a>
+                            ) : (
+                              <span className="text-slate-600 max-w-xs truncate block">
+                                {inst.connectionUrl || inst.hostUrl}
+                              </span>
+                            )
                           )}
                           {inst.dynamicFlag && (
                             <span className="inline-block text-[10px] font-mono bg-emerald-50 text-[#007B3D] border border-emerald-200 px-1.5 py-0.5 rounded mt-1">

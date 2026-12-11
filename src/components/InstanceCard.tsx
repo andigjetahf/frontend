@@ -10,6 +10,7 @@ import clsx from 'clsx';
 
 interface Props {
   instance: Instance;
+  challengeDescription?: string;
   onStop: () => void;
   onExtend: () => void;
   onVerified?: () => void;
@@ -46,6 +47,7 @@ function StatusBadge({ status }: { status: InstanceStatus }) {
 
 export default function InstanceCard({
   instance,
+  challengeDescription,
   onStop,
   onExtend,
   onVerified,
@@ -70,6 +72,24 @@ export default function InstanceCard({
     instance.challenge?.connectionType === 'TCP';
 
   const resolvedPort = instance.internalPort ?? instance.challenge?.internalPort;
+  const localWebUrl =
+    !isSshOrTcp && instance.ipAddress
+      ? `http://${instance.ipAddress}${resolvedPort && resolvedPort !== 80 ? `:${resolvedPort}` : ''}`
+      : '';
+  const primaryWebUrl = !isSshOrTcp
+    ? instance.hostUrl || instance.connectionUrl || localWebUrl
+    : '';
+  let dnsHostname = '';
+  if (primaryWebUrl) {
+    try {
+      const parsed = new URL(primaryWebUrl);
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname)) {
+        dnsHostname = parsed.hostname;
+      }
+    } catch {
+      // ignore invalid url
+    }
+  }
 
   const handleCopy = () => {
     navigator.clipboard.writeText(connStr);
@@ -121,30 +141,39 @@ export default function InstanceCard({
       </div>
 
       {/* Body */}
-      <div className="p-6 space-y-5">
-        {/* Hardware Spec Badges */}
-        {instance.challenge && (instance.challenge.cpuCores || instance.challenge.ramMB) && (
-          <div className="flex flex-wrap gap-2 text-xs">
-            {instance.challenge.cpuCores && (
-              <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
-                {instance.challenge.cpuCores} vCPU
-              </span>
+      <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+        {/* Challenge Description & Hardware Spec Badges */}
+        {(challengeDescription || (instance.challenge && (instance.challenge.cpuCores || instance.challenge.ramMB))) && (
+          <div className="space-y-2.5">
+            {challengeDescription && (
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                {challengeDescription}
+              </p>
             )}
-            {instance.challenge.ramMB && (
-              <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
-                {instance.challenge.ramMB} MB RAM
-              </span>
-            )}
-            {instance.challenge.diskGB && (
-              <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
-                {instance.challenge.diskGB} GB Disk
-              </span>
+            {instance.challenge && (instance.challenge.cpuCores || instance.challenge.ramMB) && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                {instance.challenge.cpuCores && (
+                  <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
+                    {instance.challenge.cpuCores} vCPU
+                  </span>
+                )}
+                {instance.challenge.ramMB && (
+                  <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
+                    {instance.challenge.ramMB} MB RAM
+                  </span>
+                )}
+                {instance.challenge.diskGB && (
+                  <span className="border border-slate-200 rounded-lg px-3 py-1 bg-slate-50 text-slate-700 font-medium">
+                    {instance.challenge.diskGB} GB Disk
+                  </span>
+                )}
+              </div>
             )}
           </div>
         )}
 
         {/* Lab Connection Access Box */}
-        {isRunning && (instance.hostUrl || instance.connectionUrl) && (
+        {isRunning && (primaryWebUrl || connStr || instance.ipAddress) && (
           <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <span className="text-xs font-bold text-[#007B3D] uppercase tracking-wider">
@@ -154,12 +183,19 @@ export default function InstanceCard({
                   ? 'Lidhja TCP Port'
                   : 'Aksesi Web i Laboratorit (HTTP)'}
               </span>
-              {isSshOrTcp && instance.ipAddress && (
-                <span className="font-mono text-xs text-slate-600 bg-white border border-slate-200 px-2.5 py-0.5 rounded-md">
-                  IP: <strong className="text-slate-900">{instance.ipAddress}</strong>
-                  {resolvedPort ? ` : ${resolvedPort}` : ''}
-                </span>
-              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {dnsHostname && (
+                  <span className="font-mono text-xs text-[#005073] bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-md">
+                    DNS: <strong>{dnsHostname}</strong>
+                  </span>
+                )}
+                {instance.ipAddress && (
+                  <span className="font-mono text-xs text-slate-600 bg-white border border-slate-200 px-2.5 py-0.5 rounded-md">
+                    IP Lokale: <strong className="text-slate-900">{instance.ipAddress}</strong>
+                    {resolvedPort ? `:${resolvedPort}` : ''}
+                  </span>
+                )}
+              </div>
             </div>
 
             {isSshOrTcp ? (
@@ -176,24 +212,39 @@ export default function InstanceCard({
                 </button>
               </div>
             ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-3">
-                <a
-                  href={instance.hostUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-mono text-sm font-semibold text-[#005073] hover:text-[#049FD9] hover:underline break-all flex-1"
-                >
-                  {instance.hostUrl}
-                </a>
-                <a
-                  href={instance.hostUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#007B3D] hover:bg-[#006632] px-4 py-2.5 rounded-lg transition-all whitespace-nowrap shadow-sm"
-                >
-                  <span>Hap Laboratorin</span>
-                  <span>↗</span>
-                </a>
+              <div className="space-y-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-3">
+                  <a
+                    href={primaryWebUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-sm font-semibold text-[#005073] hover:text-[#049FD9] hover:underline break-all flex-1"
+                  >
+                    {primaryWebUrl}
+                  </a>
+                  <a
+                    href={primaryWebUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#007B3D] hover:bg-[#006632] px-4 py-2.5 rounded-lg transition-all whitespace-nowrap shadow-sm"
+                  >
+                    <span>Hap Laboratorin</span>
+                    <span>↗</span>
+                  </a>
+                </div>
+                {localWebUrl && localWebUrl !== primaryWebUrl && (
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white/80 border border-emerald-200/80 text-xs">
+                    <span className="text-slate-500 font-semibold">Lidhja direkte lokale (LAN):</span>
+                    <a
+                      href={localWebUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-mono font-semibold text-slate-700 hover:text-[#007B3D] hover:underline break-all"
+                    >
+                      {localWebUrl} ↗
+                    </a>
+                  </div>
+                )}
               </div>
             )}
           </div>

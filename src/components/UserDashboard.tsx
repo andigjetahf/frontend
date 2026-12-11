@@ -2,22 +2,33 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  BankUserStateResponse,
   Challenge,
   Instance,
   InstanceHistoryItem,
+  NotificationItem,
   PlacementRecommendation,
   ScoreboardEntry,
+  TeamStandingsItem,
+  UserTeamStateResponse,
 } from '@/types';
 import {
+  deleteTeamProject,
+  extendInstance,
   getChallenges,
-  getMyInstanceStatus,
-  getMyInstanceHistory,
-  getPlacementRecommendation,
   getMe,
+  getMyInstanceHistory,
+  getMyInstanceStatus,
+  getMyNotifications,
+  getMyTeamState,
+  getPlacementRecommendation,
+  getTeamScoreboard,
   getUserScoreboard,
+  markNotificationRead,
+  openTeamProjectPdf,
   startInstance,
   stopInstance,
-  extendInstance,
+  uploadTeamProjectPdf,
 } from '@/lib/backendApi';
 import {
   getAllowedLevelsForUser,
@@ -26,6 +37,7 @@ import {
   normalizeDifficultyOption,
 } from '@/lib/difficulty';
 import { getSafeChallengeLinks } from '@/lib/challengeLinks';
+import { getMyBankState } from '@/lib/bankApi';
 import {
   formatDateTimeShort,
   formatDurationSeconds,
@@ -33,10 +45,23 @@ import {
   formatTimeOnly,
   formatVerificationTypeLabel,
 } from '@/lib/formatHistory';
+import {
+  TEAM_META,
+  formatFileSize,
+  getTeamVerdictBadge,
+  readFileAsBase64,
+} from '@/lib/teamMeta';
+import {
+  NOTIFICATION_SEVERITY_META,
+  formatNotificationTargetLabel,
+} from '@/lib/platformMeta';
 import { useAuth } from '@/context/AuthContext';
 import InstanceCard from './InstanceCard';
 import ChallengeVerificationBox from './ChallengeVerificationBox';
 import Scoreboard from './Scoreboard';
+import BankUserModal from './BankUserModal';
+import TeamStandingsPanel from './TeamStandingsPanel';
+import StudentUpdatesAndReportModal from './StudentUpdatesAndReportModal';
 import clsx from 'clsx';
 
 const FAST_POLL_INTERVAL_MS = 4_000;
@@ -88,8 +113,30 @@ export default function UserDashboard() {
   const [placement, setPlacement] = useState<PlacementRecommendation | null>(null);
   const [userLevel, setUserLevel] = useState<string>('Easy');
   const [myTotalPoints, setMyTotalPoints] = useState(0);
+  const [myHistoricalPoints, setMyHistoricalPoints] = useState(0);
+  const [myConvertedPoints, setMyConvertedPoints] = useState(0);
   const [myAdjustmentPoints, setMyAdjustmentPoints] = useState(0);
+  const [myTeamPoints, setMyTeamPoints] = useState(0);
+  const [myTeamWinsCount, setMyTeamWinsCount] = useState(0);
   const [mySolvedCount, setMySolvedCount] = useState(0);
+  const [bankState, setBankState] = useState<BankUserStateResponse | null>(null);
+  const [bankModalOpen, setBankModalOpen] = useState(false);
+  const [teamState, setTeamState] = useState<UserTeamStateResponse | null>(null);
+  const [teamStandings, setTeamStandings] = useState<TeamStandingsItem[]>([]);
+  const [activeStudentTab, setActiveStudentTab] = useState<'LABS' | 'TEAM'>('LABS');
+  const [pdfTitle, setPdfTitle] = useState('');
+  const [pdfDesc, setPdfDesc] = useState('');
+  const [pdfChallengeId, setPdfChallengeId] = useState('');
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [teamActionError, setTeamActionError] = useState<string | null>(null);
+  const [teamActionNotice, setTeamActionNotice] = useState<string | null>(null);
+  const [deletingProjectId, setDeletingProjectId] = useState<string | null>(null);
+  const [openingPdfId, setOpeningPdfId] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
+  const [updatesModalOpen, setUpdatesModalOpen] = useState(false);
+  const [updatesModalTab, setUpdatesModalTab] = useState<'NOTIFICATIONS' | 'REPORT'>('NOTIFICATIONS');
   const [myRank, setMyRank] = useState<number | null>(null);
   const [myTotalRanked, setMyTotalRanked] = useState(0);
   const [scoreboard, setScoreboard] = useState<ScoreboardEntry[]>([]);
@@ -103,33 +150,51 @@ export default function UserDashboard() {
   const [selectedChallenge, setSelectedChallenge] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedDescIds, setExpandedDescIds] = useState<Record<string, boolean>>({});
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoadingData(true);
     if (!silent) setError(null);
     try {
-      const [cList, instStatus, rec, meProfile, histRes, sbList] = await Promise.all([
-        getChallenges(),
-        getMyInstanceStatus(),
-        getPlacementRecommendation(),
-        getMe().catch(() => null),
-        getMyInstanceHistory(),
-        getUserScoreboard(),
-      ]);
+      const [cList, instStatus, rec, meProfile, histRes, sbList, bankRes, teamRes, teamSb, notifRes] =
+        await Promise.all([
+          getChallenges(),
+          getMyInstanceStatus(),
+          getPlacementRecommendation(),
+          getMe().catch(() => null),
+          getMyInstanceHistory(),
+          getUserScoreboard(),
+          getMyBankState().catch(() => null),
+          getMyTeamState().catch(() => null),
+          getTeamScoreboard().catch(() => []),
+          getMyNotifications().catch(() => ({ notifications: [], unreadCount: 0 })),
+        ]);
       setChallenges(cList);
       setInstance(instStatus.instance);
       setPlacement(rec);
+      setBankState(bankRes);
+      setTeamState(teamRes);
+      setTeamStandings(Array.isArray(teamSb) ? teamSb : []);
+      setNotifications(notifRes.notifications);
+      setUnreadNotifsCount(notifRes.unreadCount);
       setHistory(histRes.history ?? []);
       setTotalAttempts(histRes.totalAttempts ?? 0);
       setAttemptsByChallenge(histRes.attemptsByChallenge ?? {});
       setScoreboard(sbList);
       const solvedFallback = cList.filter((c) => c.isSolved);
-      setMyTotalPoints(
-        meProfile?.totalPoints ??
-          solvedFallback.reduce((sum, c) => sum + (c.earnedPoints ?? c.points ?? 0), 0)
+      const fallbackPts = solvedFallback.reduce(
+        (sum, c) => sum + (c.earnedPoints ?? c.points ?? 0),
+        0
       );
+      setMyTotalPoints(meProfile?.totalPoints ?? fallbackPts);
+      setMyHistoricalPoints(meProfile?.historicalPoints ?? meProfile?.totalPoints ?? fallbackPts);
+      setMyConvertedPoints(meProfile?.convertedPoints ?? 0);
       setMyAdjustmentPoints(meProfile?.adjustmentPoints ?? 0);
+      setMyTeamPoints(meProfile?.teamPoints ?? 0);
+      setMyTeamWinsCount(meProfile?.teamWinsCount ?? 0);
       setMySolvedCount(meProfile?.solvedCount ?? solvedFallback.length);
       const sbMine = sbList.find(
         (e) => (user?.id && e.userId === user.id) || (user?.username && e.username === user.username)
@@ -210,6 +275,86 @@ export default function UserDashboard() {
     }
   };
 
+  const handleUploadTeamPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTeamActionError(null);
+    setTeamActionNotice(null);
+
+    if (!teamState?.team) {
+      setTeamActionError('Nuk jeni caktuar ende në një grup (Red, Purple ose Blue Team).');
+      return;
+    }
+    if (!pdfTitle.trim()) {
+      setTeamActionError('Shkruani titullin e projekt-sfidës.');
+      return;
+    }
+    if (!pdfFile) {
+      setTeamActionError('Zgjidhni një skedar PDF (maksimumi 10 MB).');
+      return;
+    }
+    const isPdfName = pdfFile.name.toLowerCase().endsWith('.pdf');
+    if (pdfFile.type && pdfFile.type !== 'application/pdf' && !isPdfName) {
+      setTeamActionError('Lejohen vetëm skedarë në formatin PDF.');
+      return;
+    }
+    if (pdfFile.size > 10 * 1024 * 1024) {
+      setTeamActionError('Skedari PDF tejkalon kufirin maksimal prej 10 MB.');
+      return;
+    }
+
+    setUploadingPdf(true);
+    try {
+      const fileBase64 = await readFileAsBase64(pdfFile);
+      const res = await uploadTeamProjectPdf({
+        title: pdfTitle.trim(),
+        description: pdfDesc.trim() || undefined,
+        challengeId: pdfChallengeId || null,
+        fileName: pdfFile.name,
+        fileBase64,
+      });
+      setTeamActionNotice(res.message);
+      setPdfTitle('');
+      setPdfDesc('');
+      setPdfChallengeId('');
+      setPdfFile(null);
+      if (pdfInputRef.current) pdfInputRef.current.value = '';
+      await fetchData(true);
+    } catch (err: any) {
+      setTeamActionError(
+        err?.response?.data?.error || 'Dështoi ngarkimi i projekt-sfidës PDF.'
+      );
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
+
+  const handleViewTeamPdf = async (projectId: string, fileName: string, download = false) => {
+    setOpeningPdfId(projectId);
+    setTeamActionError(null);
+    try {
+      await openTeamProjectPdf(projectId, fileName, download);
+    } catch (err: any) {
+      setTeamActionError(err?.response?.data?.error || 'Dështoi hapja e skedarit PDF.');
+    } finally {
+      setOpeningPdfId(null);
+    }
+  };
+
+  const handleDeleteTeamProject = async (projectId: string) => {
+    setDeletingProjectId(projectId);
+    setTeamActionError(null);
+    setTeamActionNotice(null);
+    try {
+      const res = await deleteTeamProject(projectId);
+      setTeamActionNotice(res.message);
+      await fetchData(true);
+    } catch (err: any) {
+      setTeamActionError(err?.response?.data?.error || 'Dështoi fshirja e projektit PDF.');
+    } finally {
+      setDeletingProjectId(null);
+    }
+  };
+
   const allowedLevels = useMemo(() => getAllowedLevelsForUser(userLevel), [userLevel]);
 
   const safeChallenges = useMemo(() => {
@@ -265,16 +410,42 @@ export default function UserDashboard() {
       instance.status === 'STOPPING');
 
   const activeStep = extractStepNumber(instance?.connectionUrl);
+  const activeChallengeDesc = instance
+    ? challenges.find((c) => c.id === instance.challengeId)?.description
+    : undefined;
+  const pendingBankCreditActions =
+    bankState?.creditRequests.filter(
+      (c) =>
+        c.status === 'CONDITION_SET' || (c.status === 'AWAITING_PROOF' && !c.proofText)
+    ).length ?? 0;
+  const visibleHistory = showAllHistory ? history : history.slice(0, 8);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* NetAcad Student Learning Hero Banner */}
-      <section className="netacad-hero-pattern rounded-2xl p-6 sm:p-8 text-white shadow-academy-lg">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#38BDF8]">
-              <span className="w-2 h-2 rounded-full bg-[#00B55E]" />
-              Qendra e Laboratorëve Virtualë
+      <section className="netacad-hero-pattern rounded-2xl p-5 sm:p-6 lg:p-7 text-white shadow-academy-lg">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-center">
+          <div className="xl:col-span-5 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#38BDF8]">
+                <span className="w-2 h-2 rounded-full bg-[#00B55E]" />
+                Qendra e Laboratorëve Virtualë
+              </div>
+              {teamState?.team && TEAM_META[teamState.team] ? (
+                <span
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full border',
+                    TEAM_META[teamState.team].badge
+                  )}
+                >
+                  <span className={clsx('w-2 h-2 rounded-full', TEAM_META[teamState.team].dot)} />
+                  {TEAM_META[teamState.team].label}
+                </span>
+              ) : (
+                <span className="inline-flex items-center text-[11px] font-semibold px-3 py-1 rounded-full bg-white/10 border border-white/15 text-slate-300">
+                  Pa Grup Ekipi
+                </span>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               Mirë se vini, {user?.displayName || user?.username || 'Student'}!
@@ -285,27 +456,33 @@ export default function UserDashboard() {
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0">
-
-            <div className="bg-white/10 backdrop-blur border border-white/15 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-4 text-xs">
-              <div>
-                <span className="text-slate-300 block">Pikët e Mia</span>
-                <span className="text-lg font-extrabold text-[#00B55E] tabular-nums">
+          <div className="xl:col-span-7 space-y-3">
+            {/* Clean 4-tile Metrics Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="bg-white/10 backdrop-blur border border-white/15 rounded-xl px-3.5 py-2.5">
+                <span className="text-slate-300 text-[11px] block">Pikët e Mia</span>
+                <span className="text-base sm:text-lg font-extrabold text-[#00B55E] tabular-nums">
                   {myTotalPoints.toLocaleString()} pts
                 </span>
-                <span className="text-[10px] text-slate-300 block">
-                  {mySolvedCount} sfida të zgjidhura
-                  {myRank !== null ? ` · Pozicioni: #${myRank}` : ''}
+                <span className="text-[10px] text-slate-300 block truncate">
+                  {mySolvedCount} zgjidhje
+                  {myRank !== null ? ` · #${myRank}` : ''}
+                  {myTeamPoints > 0 ? ` · Ekipi +${myTeamPoints}` : ''}
                   {myAdjustmentPoints !== 0
-                    ? ` · ${myAdjustmentPoints > 0 ? `+${myAdjustmentPoints}` : myAdjustmentPoints} rregullim`
+                    ? ` · ${myAdjustmentPoints > 0 ? `+${myAdjustmentPoints}` : myAdjustmentPoints}`
                     : ''}
                 </span>
+                {myConvertedPoints > 0 && (
+                  <span className="text-[10px] text-slate-300 block truncate">
+                    Hist: {myHistoricalPoints.toLocaleString()} (Konv: {myConvertedPoints.toLocaleString()})
+                  </span>
+                )}
               </div>
-              <div className="h-8 w-px bg-white/15" />
-              <div>
-                <span className="text-slate-300 block">Kategoria Jote</span>
-                <span className="text-sm font-extrabold text-[#38BDF8]">{userLevel}</span>
-                <span className="text-[10px] text-slate-300 block mt-0.5">
+
+              <div className="bg-white/10 backdrop-blur border border-white/15 rounded-xl px-3.5 py-2.5">
+                <span className="text-slate-300 text-[11px] block">Kategoria Jote</span>
+                <span className="text-base font-extrabold text-[#38BDF8]">{userLevel}</span>
+                <span className="text-[10px] text-slate-300 block mt-0.5 truncate">
                   {isAdmin
                     ? 'Akses i plotë'
                     : allowedLevels.length === 1
@@ -313,33 +490,128 @@ export default function UserDashboard() {
                     : `Hapen: ${allowedLevels[0]}–${allowedLevels[allowedLevels.length - 1]}`}
                 </span>
               </div>
-              <div className="h-8 w-px bg-white/15" />
-              <div>
-                <span className="text-slate-300 block">Sfida Aktive</span>
-                <span className="text-lg font-bold text-white">{safeChallenges.length}</span>
-              </div>
-              <div className="h-8 w-px bg-white/15" />
-              <div>
-                <span className="text-slate-300 block">Statusi</span>
-                <span className="text-sm font-bold text-[#00B55E]">
-                  {hasActiveInstance ? instance?.status : 'Gati për Nisje'}
+
+              <div className="bg-white/10 backdrop-blur border border-white/15 rounded-xl px-3.5 py-2.5">
+                <span className="text-slate-300 text-[11px] block">Sfida Aktive</span>
+                <span className="text-base sm:text-lg font-bold text-white">
+                  {safeChallenges.length}
+                </span>
+                <span className="text-[10px] text-slate-300 block mt-0.5">
+                  Të disponueshme
                 </span>
               </div>
+
+              <div className="bg-white/10 backdrop-blur border border-white/15 rounded-xl px-3.5 py-2.5">
+                <span className="text-slate-300 text-[11px] block">Statusi</span>
+                <span className="text-sm sm:text-base font-bold text-[#00B55E] truncate block">
+                  {hasActiveInstance ? instance?.status : 'Gati për Nisje'}
+                </span>
+                <span className="text-[10px] text-slate-300 block mt-0.5">
+                  {hasActiveInstance ? 'Sesioni aktiv' : 'Asnjë lab hapur'}
+                </span>
+              </div>
+            </div>
+
+            {/* Bank, Team, Notifications/Report & Leaderboard Quick Actions */}
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setBankModalOpen(true)}
+                className="sm:col-span-4 text-left bg-white/10 hover:bg-white/15 backdrop-blur border border-white/20 hover:border-amber-300/60 rounded-xl px-3.5 py-2.5 transition-all group"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] uppercase tracking-wider text-amber-200 font-bold flex items-center gap-1.5">
+                    <span>🏦</span>
+                    <span>Banka</span>
+                    {pendingBankCreditActions > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[9px] font-extrabold">
+                        Veprim Kredie
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-bold text-[#38BDF8] group-hover:underline">
+                    Hap Bankën →
+                  </span>
+                </div>
+                {bankState ? (
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-x-2.5 font-mono">
+                      <span className="text-amber-200 font-bold">
+                        Cu: {bankState.account.copper.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="text-slate-200 font-bold">
+                        Ag: {bankState.account.silver.toLocaleString('en-US', { maximumFractionDigits: 3 })}
+                      </span>
+                      <span className="text-yellow-300 font-bold">
+                        Au: {bankState.account.gold.toLocaleString('en-US', { maximumFractionDigits: 4 })}
+                      </span>
+                      <span className="text-sky-200 font-bold">
+                        Pt: {bankState.account.platinum.toLocaleString('en-US', { maximumFractionDigits: 4 })}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-300">
+                      Vlera: <strong className="text-[#00B55E]">${bankState.account.portfolioUsd.toFixed(2)}</strong>
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-xs text-slate-300">
+                    Bakër, Argjend, Ar, Platin · Konverto ose kërko kredi
+                  </div>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveStudentTab((prev) => (prev === 'TEAM' ? 'LABS' : 'TEAM'))
+                }
+                className={clsx(
+                  'sm:col-span-3 rounded-xl px-3.5 py-2.5 border transition-colors flex items-center justify-between gap-2 text-xs font-bold',
+                  activeStudentTab === 'TEAM'
+                    ? 'bg-white text-[#0B253A] border-white'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                )}
+              >
+                <span className="truncate">
+                  {teamState?.team && TEAM_META[teamState.team]
+                    ? `🛡 ${TEAM_META[teamState.team].shortLabel}`
+                    : '🛡 Ekipi & PDF'}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-lg bg-[#049FD9] text-white font-mono text-[10px]">
+                  {teamState?.projects.length ?? 0} PDF
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setUpdatesModalTab('NOTIFICATIONS');
+                  setUpdatesModalOpen(true);
+                }}
+                className="sm:col-span-3 rounded-xl px-3.5 py-2.5 border bg-white/10 hover:bg-white/20 text-white border-white/20 transition-colors flex items-center justify-between gap-2 text-xs font-bold"
+              >
+                <span className="truncate">📢 Njoftime / Raport</span>
+                {unreadNotifsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold">
+                    {unreadNotifsCount}
+                  </span>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowLeaderboard((prev) => !prev)}
-                className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/20 transition-colors flex items-center gap-1.5"
-              >
-                {showLeaderboard ? (
-                  <span>✕ Mbyll Renditjen</span>
-                ) : (
-                  <>
-                    <span>🏆 Renditja</span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#007B3D] text-white font-mono text-[10px]">
-                      {myRank !== null ? `#${myRank}${myTotalRanked > 0 ? `/${myTotalRanked}` : ''}` : 'Pa renditje'}
-                    </span>
-                  </>
+                className={clsx(
+                  'sm:col-span-2 rounded-xl px-3 py-2.5 border transition-colors flex items-center justify-between gap-1.5 text-xs font-bold',
+                  showLeaderboard
+                    ? 'bg-white text-[#0B253A] border-white'
+                    : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
                 )}
+              >
+                <span>{showLeaderboard ? '✕' : '🏆'}</span>
+                <span className="px-1.5 py-0.5 rounded-lg bg-[#007B3D] text-white font-mono text-[11px]">
+                  {myRank !== null ? `#${myRank}` : 'Lista'}
+                </span>
               </button>
             </div>
           </div>
@@ -361,7 +633,12 @@ export default function UserDashboard() {
               Mbyll
             </button>
           </div>
-          <Scoreboard entries={scoreboard} currentUserId={user?.id} />
+          <Scoreboard
+            entries={scoreboard}
+            currentUserId={user?.id}
+            teamStandings={teamStandings}
+            currentUserTeam={teamState?.team ?? null}
+          />
         </section>
       )}
 
@@ -378,8 +655,149 @@ export default function UserDashboard() {
         </div>
       )}
 
+      {/* Unread Announcements Banner */}
+      {unreadNotifsCount > 0 && (
+        <section className="space-y-2">
+          {notifications
+            .filter((n) => !n.isRead)
+            .slice(0, 2)
+            .map((n) => {
+              const sev = NOTIFICATION_SEVERITY_META[n.severity];
+              return (
+                <div
+                  key={n.id}
+                  className={clsx(
+                    'rounded-xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3 shadow-sm',
+                    sev.bg,
+                    sev.border
+                  )}
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-slate-900">📢 {n.title}</span>
+                      <span className={clsx('text-[10px] font-bold px-2 py-0.5 rounded-full border', sev.badge)}>
+                        {formatNotificationTargetLabel(n)}
+                      </span>
+                    </div>
+                    <p className="text-slate-700">{n.message}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void markNotificationRead(n.id).then(() => fetchData(true));
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold"
+                    >
+                      ✓ Lexuar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUpdatesModalTab('NOTIFICATIONS');
+                        setUpdatesModalOpen(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#005073] text-white hover:bg-[#003E59] font-semibold"
+                    >
+                      Shiko të gjitha ({unreadNotifsCount})
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+        </section>
+      )}
+
+      {/* Main Student Workspace Tabs */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-2 shadow-academy-sm flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveStudentTab('LABS')}
+            className={clsx(
+              'inline-flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-xl transition-colors',
+              activeStudentTab === 'LABS'
+                ? 'bg-[#0B253A] text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            )}
+          >
+            <span>🎯 Sfidat &amp; Laboratorët</span>
+            <span
+              className={clsx(
+                'text-[10px] font-mono px-2 py-0.5 rounded-full',
+                activeStudentTab === 'LABS'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-100 text-slate-600'
+              )}
+            >
+              {safeChallenges.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveStudentTab('TEAM')}
+            className={clsx(
+              'inline-flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-xl transition-colors',
+              activeStudentTab === 'TEAM'
+                ? 'bg-[#0B253A] text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            )}
+          >
+            <span>🛡 Ekipi Im &amp; Projektet PDF</span>
+            {teamState?.team && TEAM_META[teamState.team] && (
+              <span
+                className={clsx(
+                  'text-[10px] font-bold px-2 py-0.5 rounded-full border',
+                  TEAM_META[teamState.team].badge
+                )}
+              >
+                {TEAM_META[teamState.team].shortLabel}
+              </span>
+            )}
+            <span
+              className={clsx(
+                'text-[10px] font-mono px-2 py-0.5 rounded-full',
+                activeStudentTab === 'TEAM'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-100 text-slate-600'
+              )}
+            >
+              {teamState?.projects.length ?? 0}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          {teamState?.team && TEAM_META[teamState.team] && (
+            <div className="text-xs text-slate-600 px-2 flex flex-wrap items-center gap-3">
+              <span>
+                Anëtarë: <strong>{teamState.stats.memberCount}</strong>
+              </span>
+              <span className="text-emerald-700 font-bold">
+                Fitore: {teamState.stats.winsCount}
+              </span>
+              <span className="text-[#005073] font-bold">
+                Pikë ekipi: {teamState.stats.totalPointsAwarded.toLocaleString()} pts
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setUpdatesModalTab('REPORT');
+              setUpdatesModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white transition-colors"
+          >
+            <span>🚨 Raporto Shkelje / Bug</span>
+          </button>
+        </div>
+      </div>
+
       {/* Active instance section */}
-      {hasActiveInstance && instance ? (
+      {activeStudentTab === 'LABS' &&
+        (hasActiveInstance && instance ? (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -470,7 +888,7 @@ export default function UserDashboard() {
               )}
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-                <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
+                <p className="text-xs text-slate-500 max-w-4xl leading-relaxed">
                   Klonimi në servera me performancë të ulët mund të zgjasë 15–30 minuta. Nuk ka
                   timeout: sapo të përfundojë klonimi, makina startohet, futet në High Availability
                   (HA), zbulon IP-në dhe verifikohet që shërbimi të jetë publik dhe gati para se
@@ -489,6 +907,7 @@ export default function UserDashboard() {
           ) : (
             <InstanceCard
               instance={instance}
+              challengeDescription={activeChallengeDesc}
               onStop={handleStop}
               onExtend={handleExtend}
               onVerified={() => fetchData(true)}
@@ -557,8 +976,11 @@ export default function UserDashboard() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-              {filteredChallenges.map((ch) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-5">
+              {filteredChallenges.map((ch) => {
+                const isExpanded = Boolean(expandedDescIds[ch.id]);
+                const hasLongDesc = (ch.description || '').length > 140;
+                return (
                 <div
                   key={ch.id}
                   className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-academy-sm hover:shadow-academy-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col"
@@ -566,7 +988,7 @@ export default function UserDashboard() {
                   {/* NetAcad-style Top Visual Card Strip */}
                   <div className={clsx('h-2 w-full bg-gradient-to-r', getCategoryAccent(ch.category))} />
 
-                  <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-4">
                     <div className="space-y-3">
                       {/* Category & Difficulty */}
                       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -574,6 +996,23 @@ export default function UserDashboard() {
                           {ch.category}
                         </span>
                         <div className="flex items-center gap-1.5 flex-wrap">
+                          {notifications.some(
+                            (n) => n.targetType === 'CHALLENGE' && n.targetChallengeId === ch.id
+                          ) && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                              📢 Njoftim
+                            </span>
+                          )}
+                          {ch.targetTeam && TEAM_META[ch.targetTeam] && (
+                            <span
+                              className={clsx(
+                                'text-[10px] font-bold px-2.5 py-0.5 rounded-full border',
+                                TEAM_META[ch.targetTeam].badge
+                              )}
+                            >
+                              {TEAM_META[ch.targetTeam].shortLabel}
+                            </span>
+                          )}
                           {ch.isBlocked ? (
                             <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
                               🚫 E Bllokuar (0 pikë)
@@ -600,9 +1039,28 @@ export default function UserDashboard() {
                         <h3 className="font-bold text-slate-900 text-lg leading-snug mb-1.5">
                           {ch.name}
                         </h3>
-                        <p className="text-slate-600 text-xs leading-relaxed line-clamp-3">
+                        <p
+                          className={clsx(
+                            'text-slate-600 text-xs leading-relaxed',
+                            !isExpanded && 'line-clamp-3'
+                          )}
+                        >
                           {ch.description}
                         </p>
+                        {hasLongDesc && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedDescIds((prev) => ({
+                                ...prev,
+                                [ch.id]: !prev[ch.id],
+                              }))
+                            }
+                            className="text-[11px] font-semibold text-[#005073] hover:underline mt-1"
+                          >
+                            {isExpanded ? 'Mbyll përshkrimin' : 'Lexo më shumë'}
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -731,6 +1189,8 @@ export default function UserDashboard() {
                                   ? '✓ Zgjidhja'
                                   : ch.reviewRequest?.status === 'PENDING'
                                   ? '⏳ Shiko Provën'
+                                  : ch.reviewRequest?.status === 'REJECTED'
+                                  ? '↻ Ridërgo Provën'
                                   : ch.verificationType === 'MANUAL'
                                   ? 'Dërgo Provën'
                                   : 'Dorëzo Flag'}
@@ -742,7 +1202,350 @@ export default function UserDashboard() {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ))}
+
+      {/* Student Team & PDF Project Workspace */}
+      {activeStudentTab === 'TEAM' && (
+        <section className="space-y-5">
+          {teamStandings.length > 0 && (
+            <TeamStandingsPanel
+              standings={teamStandings}
+              highlightTeam={teamState?.team ?? null}
+            />
+          )}
+
+          {teamActionNotice && (
+            <div className="border border-emerald-200 bg-emerald-50 rounded-xl px-4 py-3 text-emerald-800 text-xs flex items-center justify-between gap-2">
+              <span>✓ {teamActionNotice}</span>
+              <button
+                type="button"
+                onClick={() => setTeamActionNotice(null)}
+                className="font-bold"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {teamActionError && (
+            <div className="border border-rose-200 bg-rose-50 rounded-xl px-4 py-3 text-rose-800 text-xs flex items-center justify-between gap-2">
+              <span>⚠ {teamActionError}</span>
+              <button
+                type="button"
+                onClick={() => setTeamActionError(null)}
+                className="font-bold"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          {!teamState?.team ? (
+            <div className="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center shadow-academy-sm space-y-2">
+              <h3 className="text-base font-bold text-slate-900">
+                Ende nuk jeni caktuar në një Ekip (Red / Purple / Blue Team)
+              </h3>
+              <p className="text-xs text-slate-600 max-w-xl mx-auto leading-relaxed">
+                Administratori bën ndarjen e studentëve në grupet <strong>Red Team</strong>,{' '}
+                <strong>Purple Team</strong> dhe <strong>Blue Team</strong>. Sapo t&apos;ju
+                caktohet ekipi, këtu do të shihni anëtarët dhe do të mund të ngarkoni
+                projekt-sfidat në formatin PDF.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+              {/* Left Column: Members + PDF Upload */}
+              <div className="xl:col-span-4 space-y-4">
+                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-academy-sm">
+                  <div
+                    className={clsx(
+                      'px-4 py-3 text-white flex items-center justify-between',
+                      TEAM_META[teamState.team].headerBg
+                    )}
+                  >
+                    <div>
+                      <h3 className="text-sm font-extrabold">
+                        {TEAM_META[teamState.team].label}
+                      </h3>
+                      <p className="text-[11px] opacity-90">
+                        {teamState.members.length} anëtarë · Pikët ndahen kur sfida fitohet
+                      </p>
+                    </div>
+                    <span className="text-xs font-bold bg-white/20 px-2.5 py-1 rounded-lg">
+                      {teamState.stats.totalPointsAwarded.toLocaleString()} pts
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                    {teamState.members.map((m) => (
+                      <div
+                        key={m.id}
+                        className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 truncate">
+                            {m.displayName}{' '}
+                            {m.id === user?.id && (
+                              <span className="text-[10px] text-[#007B3D]">(Ju)</span>
+                            )}
+                          </div>
+                          <div className="font-mono text-[11px] text-slate-500">
+                            @{m.username} · {m.level}
+                          </div>
+                        </div>
+                        <span className="font-bold text-[#007B3D] tabular-nums shrink-0">
+                          {(m.totalPoints ?? 0).toLocaleString()} pts
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Upload PDF Project Challenge Form */}
+                <form
+                  onSubmit={handleUploadTeamPdf}
+                  className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-academy-sm space-y-3 text-xs"
+                >
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      📄 Ngarko Projekt-Sfidë (PDF)
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Grupi ngarkon projektin ose zgjidhjen në PDF. Administratori e shqyrton,
+                      krijon/lidh sfidën dhe vulos fitoren ose humbjen.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Titulli i Projekt-Sfidës *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={200}
+                      value={pdfTitle}
+                      onChange={(e) => setPdfTitle(e.target.value)}
+                      placeholder="p.sh. Analiza e Sigurisë Web - Lab 1"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs focus:border-[#007B3D]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Përshkrimi (Opsionale)
+                    </label>
+                    <textarea
+                      rows={2}
+                      maxLength={2000}
+                      value={pdfDesc}
+                      onChange={(e) => setPdfDesc(e.target.value)}
+                      placeholder="Përmbledhje e shkurtër e sfidës ose zgjidhjes..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs focus:border-[#007B3D]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Lidhja me Sfidë Ekzistuese (Opsionale)
+                    </label>
+                    <select
+                      value={pdfChallengeId}
+                      onChange={(e) => setPdfChallengeId(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                    >
+                      <option value="">— Pa lidhje (Admini krijon/lidh sfidën) —</option>
+                      {teamState.availableChallenges.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.points} pts · {c.difficulty})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Skedari PDF * (maks. 10 MB)
+                    </label>
+                    <input
+                      ref={pdfInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      required
+                      onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                      className="w-full text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-[#005073] hover:file:bg-sky-100"
+                    />
+                    {pdfFile && (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Zgjedhur: <strong>{pdfFile.name}</strong> ({formatFileSize(pdfFile.size)})
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={uploadingPdf}
+                    className="w-full bg-[#007B3D] hover:bg-[#006632] text-white font-bold py-2.5 px-4 rounded-xl transition-colors disabled:opacity-50"
+                  >
+                    {uploadingPdf ? 'Duke ngarkuar PDF...' : '📤 Ngarko Projektin PDF'}
+                  </button>
+                </form>
+              </div>
+
+              {/* Right Column: Team Uploaded Projects & Verdict Status */}
+              <div className="xl:col-span-8 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-academy-sm">
+                <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Projekt-Sfidat PDF të Ekipit ({teamState.projects.length})
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Këtu shfaqen të gjitha dokumentet PDF të ngarkuara nga ekipi dhe vula e
+                      administratorit (E FITUAR / E HUMBUR).
+                    </p>
+                  </div>
+                </div>
+
+                {teamState.projects.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    Ekipi juaj nuk ka ngarkuar ende asnjë projekt PDF. Përdorni formularin majtas
+                    për të dorëzuar të parin.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {teamState.projects.map((proj) => {
+                      const badge = getTeamVerdictBadge(proj.status);
+                      return (
+                        <div key={proj.id} className="p-4 sm:p-5 space-y-3 text-xs">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h4 className="text-sm font-bold text-slate-900">{proj.title}</h4>
+                                <span
+                                  className={clsx(
+                                    'text-[10px] font-bold px-2.5 py-0.5 rounded-full border',
+                                    badge.cls
+                                  )}
+                                >
+                                  {badge.label}
+                                </span>
+                                {proj.challenge && (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-[#005073] border border-sky-200">
+                                    Sfida: {proj.challenge.name} ({proj.challenge.points} pts)
+                                  </span>
+                                )}
+                              </div>
+                              {proj.description && (
+                                <p className="text-slate-600 leading-relaxed">{proj.description}</p>
+                              )}
+                              <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span>
+                                  📄 <strong>{proj.pdfFileName}</strong> (
+                                  {formatFileSize(proj.pdfSizeBytes)})
+                                </span>
+                                {proj.uploadedBy && (
+                                  <span>
+                                    Ngarkoi: {proj.uploadedBy.displayName} (@
+                                    {proj.uploadedBy.username})
+                                  </span>
+                                )}
+                                <span>Më: {formatDateTimeShort(proj.createdAt)}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                              <button
+                                type="button"
+                                disabled={openingPdfId === proj.id}
+                                onClick={() => handleViewTeamPdf(proj.id, proj.pdfFileName, false)}
+                                className="px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-[#005073] hover:bg-[#005073] hover:text-white font-bold transition-colors disabled:opacity-50"
+                              >
+                                {openingPdfId === proj.id ? 'Po hapet...' : '👁 Shiko PDF'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={openingPdfId === proj.id}
+                                onClick={() => handleViewTeamPdf(proj.id, proj.pdfFileName, true)}
+                                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 font-semibold transition-colors disabled:opacity-50"
+                              >
+                                ⬇ Shkarko
+                              </button>
+                              {proj.status === 'PENDING' && (
+                                <button
+                                  type="button"
+                                  disabled={deletingProjectId === proj.id}
+                                  onClick={() => handleDeleteTeamProject(proj.id)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-semibold transition-colors disabled:opacity-50"
+                                >
+                                  {deletingProjectId === proj.id ? '...' : 'Fshij'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {proj.status === 'WON' && (
+                            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 space-y-1.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-900 font-bold">
+                                <span>
+                                  🏆 Sfida u vulos E FITUAR (+
+                                  {proj.totalPointsAwarded.toLocaleString()} pikë total ·{' '}
+                                  {proj.pointsPerMember.toLocaleString()} pikë / anëtar)
+                                </span>
+                                {proj.reviewedAt && (
+                                  <span className="text-[10px] font-normal text-emerald-700">
+                                    Vulosur më {formatDateTimeShort(proj.reviewedAt)}
+                                  </span>
+                                )}
+                              </div>
+                              {proj.adminNotes && (
+                                <p className="text-[11px] text-emerald-800">
+                                  Shënim nga Admini: {proj.adminNotes}
+                                </p>
+                              )}
+                              {proj.awards && proj.awards.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                  {proj.awards.map((a) => (
+                                    <span
+                                      key={a.id}
+                                      className={clsx(
+                                        'text-[11px] font-semibold px-2 py-0.5 rounded-lg border',
+                                        a.userId === user?.id
+                                          ? 'bg-[#007B3D] text-white border-[#007B3D]'
+                                          : 'bg-white text-emerald-800 border-emerald-200'
+                                      )}
+                                    >
+                                      {a.user?.displayName || a.userId.slice(0, 6)}: +{a.points}{' '}
+                                      pts
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {proj.status === 'LOST' && (
+                            <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-rose-900">
+                              <div className="font-bold">
+                                ✕ Sfida u vulos E HUMBUR (0 pikë të shpërndara)
+                              </div>
+                              {proj.adminNotes && (
+                                <p className="text-[11px] text-rose-800 mt-1">
+                                  Shënim nga Admini: {proj.adminNotes}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>
@@ -790,7 +1593,7 @@ export default function UserDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {history.map((item) => (
+                  {visibleHistory.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-900">
@@ -848,6 +1651,20 @@ export default function UserDashboard() {
                 </tbody>
               </table>
             </div>
+            {history.length > 8 && (
+              <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+                <span className="text-slate-500">
+                  Po shfaqen {visibleHistory.length} nga {history.length} tentativa
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAllHistory((v) => !v)}
+                  className="font-bold text-[#005073] hover:underline"
+                >
+                  {showAllHistory ? 'Shfaq më pak' : `Shfaq të gjitha (${history.length})`}
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -857,8 +1674,8 @@ export default function UserDashboard() {
         const modalCh = challenges.find((c) => c.id === verifyModalChallengeId);
         if (!modalCh) return null;
         return (
-          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
               <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
                   <h3 className="text-base font-bold text-slate-900">{modalCh.name}</h3>
@@ -874,6 +1691,12 @@ export default function UserDashboard() {
                   ✕
                 </button>
               </div>
+
+              {modalCh.description && (
+                <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                  {modalCh.description}
+                </p>
+              )}
 
               {getSafeChallengeLinks(modalCh.links).length > 0 && (
                 <div className="flex flex-wrap gap-2">
@@ -913,6 +1736,20 @@ export default function UserDashboard() {
           </div>
         );
       })()}
+
+      <BankUserModal
+        isOpen={bankModalOpen}
+        onClose={() => setBankModalOpen(false)}
+        onDataChanged={() => void fetchData(true)}
+      />
+
+      <StudentUpdatesAndReportModal
+        isOpen={updatesModalOpen}
+        initialTab={updatesModalTab}
+        challenges={safeChallenges}
+        onClose={() => setUpdatesModalOpen(false)}
+        onDataChanged={() => void fetchData(true)}
+      />
     </div>
   );
 }

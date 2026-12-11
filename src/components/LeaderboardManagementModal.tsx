@@ -8,6 +8,7 @@ import {
   getAdminUsers,
 } from '@/lib/backendApi';
 import { formatDateTimeShort } from '@/lib/formatHistory';
+import { TEAM_META } from '@/lib/teamMeta';
 import PointAdjustmentDialog from './PointAdjustmentDialog';
 import clsx from 'clsx';
 
@@ -65,8 +66,8 @@ export default function LeaderboardManagementModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+      <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl w-full max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-1.5rem)] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
         <div className="px-6 py-4 bg-[#0B253A] text-white flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -197,7 +198,19 @@ export default function LeaderboardManagementModal({
                         >
                           <td className="px-4 py-3 font-bold text-slate-700">#{entry.rank}</td>
                           <td className="px-4 py-3">
-                            <div className="font-bold text-slate-900">{entry.displayName}</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-slate-900">{entry.displayName}</span>
+                              {entry.team && TEAM_META[entry.team] && (
+                                <span
+                                  className={clsx(
+                                    'text-[10px] font-bold px-1.5 py-0.5 rounded-full border',
+                                    TEAM_META[entry.team].badge
+                                  )}
+                                >
+                                  {TEAM_META[entry.team].shortLabel}
+                                </span>
+                              )}
+                            </div>
                             <div className="font-mono text-[11px] text-slate-500">
                               @{entry.username}
                             </div>
@@ -206,7 +219,14 @@ export default function LeaderboardManagementModal({
                             {entry.solvedCount}
                           </td>
                           <td className="px-4 py-3 font-mono text-slate-700">
-                            {(entry.submissionPoints ?? entry.totalPoints).toLocaleString()} pts
+                            <div>
+                              {(entry.submissionPoints ?? entry.totalPoints).toLocaleString()} pts
+                            </div>
+                            {(entry.teamPoints ?? 0) > 0 && (
+                              <div className="text-[10px] text-emerald-700 font-semibold">
+                                Ekipi: +{(entry.teamPoints ?? 0).toLocaleString()} pts
+                              </div>
+                            )}
                           </td>
                           <td className="px-4 py-3 font-mono">
                             {adj === 0 ? (

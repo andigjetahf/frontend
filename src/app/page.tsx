@@ -124,7 +124,7 @@ export default function HomePage() {
       {/* Top Sticky NetAcad Navbar */}
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-slate-200 shadow-academy-sm">
         <div className="h-1 w-full bg-gradient-to-r from-[#007B3D] via-[#1D9A58] to-[#049FD9]" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="w-full px-3 sm:px-5 lg:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
           {/* Brand */}
           <Link href="/" className="flex items-center gap-3 group">
             <div className="w-9 h-9 rounded-xl bg-[#0B253A] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
@@ -210,10 +210,10 @@ export default function HomePage() {
 
       {/* Hero Section (NetAcad Signature Navy Showcase) */}
       <section className="netacad-hero-pattern text-white relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <div className="w-full px-3 sm:px-5 lg:px-6 py-10 sm:py-14 lg:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             {/* Hero Left Copy */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 space-y-5">
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-[#38BDF8]">
                 <span className="w-2 h-2 rounded-full bg-[#00B55E] animate-pulse" />
                 Platforma Akademike e Sigurisë Kibernetike
@@ -223,7 +223,7 @@ export default function HomePage() {
                 Ndërto Aftësi Reale në Siguri Kibernetike përmes Praktikës.
               </h1>
 
-              <p className="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl">
+              <p className="text-slate-300 text-base sm:text-lg leading-relaxed max-w-3xl">
                 Lanso me një klikim laboratorë praktikë për siguri kibernetike. Çdo student merr
                 mjedisin e vet të dedikuar me akses të autorizuar Web ose SSH dhe sesione me
                 kohëzgjatje të kontrolluar.
@@ -337,8 +337,8 @@ export default function HomePage() {
 
       {/* Metrics Trust Bar */}
       <section className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="w-full px-3 sm:px-5 lg:px-6 py-5 sm:py-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {[
               { value: 'Klaster Multi-Nyje', label: 'Balancim Automatik i Ngarkesës' },
               { value: 'Web · SSH · TCP', label: 'Lloje Fleksibël Laboratorësh' },
@@ -357,10 +357,10 @@ export default function HomePage() {
       </section>
 
       {/* Learning Tracks / Categories Section (#katalogu) */}
-      <section id="katalogu" className="py-16 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <section id="katalogu" className="py-10 sm:py-14">
+        <div className="w-full px-3 sm:px-5 lg:px-6 space-y-7">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-2 max-w-2xl">
+            <div className="space-y-2 max-w-3xl">
               <span className="text-xs font-bold uppercase tracking-wider text-[#007B3D]">
                 Katalogu i Shtigjeve
               </span>
@@ -381,7 +381,7 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             {TRACKS.map((track) => (
               <div
                 key={track.title}
@@ -436,9 +436,9 @@ export default function HomePage() {
       </section>
 
       {/* How It Works Section (#si-funksionon) */}
-      <section id="si-funksionon" className="py-16 bg-white border-y border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
+      <section id="si-funksionon" className="py-10 sm:py-12 bg-white border-y border-slate-200">
+        <div className="w-full px-3 sm:px-5 lg:px-6 space-y-7">
+          <div className="text-center max-w-3xl mx-auto space-y-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#007B3D]">
               Rrjedha e Punës
             </span>
@@ -450,7 +450,7 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
             {STEPS.map((st) => (
               <div
                 key={st.num}
@@ -468,9 +468,9 @@ export default function HomePage() {
       </section>
 
       {/* Platform & Security Highlight (#platforma) */}
-      <section id="platforma" className="py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-[#0B253A] text-white rounded-3xl p-8 sm:p-12 shadow-academy-lg grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <section id="platforma" className="py-10 sm:py-12">
+        <div className="w-full px-3 sm:px-5 lg:px-6">
+          <div className="bg-[#0B253A] text-white rounded-2xl sm:rounded-3xl p-6 sm:p-10 shadow-academy-lg grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
               <span className="text-xs font-bold uppercase tracking-wider text-[#38BDF8]">
                 Mjedisi Akademik
@@ -520,10 +520,10 @@ export default function HomePage() {
       </section>
 
       {/* For Instructors / Admins (#instruktoret) */}
-      <section id="instruktoret" className="pb-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-white border border-slate-200 rounded-3xl p-8 sm:p-10 shadow-academy-sm flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-            <div className="space-y-3 max-w-2xl">
+      <section id="instruktoret" className="pb-10 sm:pb-12">
+        <div className="w-full px-3 sm:px-5 lg:px-6">
+          <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-academy-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-3xl">
               <span className="text-xs font-bold uppercase tracking-wider text-[#005073]">
                 Për Instruktorët &amp; Administratorët
               </span>
@@ -551,8 +551,8 @@ export default function HomePage() {
       </section>
 
       {/* NetAcad Footer */}
-      <footer className="bg-white border-t border-slate-200 py-8 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+      <footer className="bg-white border-t border-slate-200 py-6 mt-auto">
+        <div className="w-full px-3 sm:px-5 lg:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2.5 font-semibold text-slate-700">
             <span className="w-2.5 h-2.5 rounded-full bg-[#007B3D]" />
             <span>CyberRange Academy · Laboratorë Virtualë</span>

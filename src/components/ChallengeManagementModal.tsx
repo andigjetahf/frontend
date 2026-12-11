@@ -12,6 +12,7 @@ import type {
   ChallengeRuntime,
   ConnectionType,
   ProxmoxNode,
+  TeamType,
   VerificationType,
 } from '@/types';
 import {
@@ -29,6 +30,7 @@ import {
 import { DIFFICULTY_LEVELS, normalizeDifficultyOption } from '@/lib/difficulty';
 import { getSafeChallengeLinks, validateChallengeLinksForForm } from '@/lib/challengeLinks';
 import { formatVerificationTypeLabel } from '@/lib/formatHistory';
+import { TEAM_ORDER, TEAM_META } from '@/lib/teamMeta';
 import clsx from 'clsx';
 
 interface ChallengeManagementModalProps {
@@ -44,6 +46,7 @@ interface ChallengeFormData {
   category: string;
   difficulty: string;
   points: number;
+  targetTeam: TeamType | '';
   isEnabled: boolean;
   runtimeType: ChallengeRuntime;
   proxmoxNode: string;
@@ -542,6 +545,37 @@ function ChallengeFormFields({
             }}
             className={clsx(inputCls, 'font-bold text-[#007B3D]')}
           />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">
+            Ekipi i Dedikuar (Opsionale)
+          </label>
+          <select
+            value={formData.targetTeam}
+            onChange={(e) =>
+              setFormData({
+                ...formData,
+                targetTeam: (e.target.value as TeamType | '') || '',
+              })
+            }
+            className={inputCls}
+          >
+            <option value="">Të Gjitha Ekipet (Publike)</option>
+            {TEAM_ORDER.map((t) => (
+              <option key={t} value={t}>
+                {TEAM_META[t].label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-end">
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Nëse caktoni një ekip specifik (Red, Purple ose Blue Team), kjo sfidë është e
+            dukshme dhe e luajtshme vetëm për pjesëtarët e atij ekipi.
+          </p>
         </div>
       </div>
 
@@ -1138,6 +1172,7 @@ export default function ChallengeManagementModal({
     category: 'Web Security',
     difficulty: 'Medium',
     points: 500,
+    targetTeam: '',
     isEnabled: true,
     runtimeType: 'PROXMOX_CT',
     proxmoxNode: 'AUTO',
@@ -1238,6 +1273,7 @@ export default function ChallengeManagementModal({
       category: c.category,
       difficulty: normalizeDifficultyOption(c.difficulty, 'Medium'),
       points: c.points,
+      targetTeam: (c.targetTeam as TeamType) || '',
       isEnabled: c.isEnabled !== false,
       runtimeType: (c.runtimeType as ChallengeRuntime) || 'PROXMOX_CT',
       proxmoxNode: c.proxmoxNode || 'AUTO',
@@ -1299,7 +1335,11 @@ export default function ChallengeManagementModal({
     setActionLoading(true);
     setFormError(null);
     try {
-      await createAdminChallenge({ ...formData, links: safeLinks });
+      await createAdminChallenge({
+        ...formData,
+        targetTeam: formData.targetTeam || null,
+        links: safeLinks,
+      });
       setIsAddOpen(false);
       await fetchChallenges();
       onChallengeCountChanged?.();
@@ -1322,6 +1362,7 @@ export default function ChallengeManagementModal({
     try {
       await updateAdminChallenge(editingChallenge.id, {
         ...formData,
+        targetTeam: formData.targetTeam || null,
         links: safeLinks,
       });
       setEditingChallenge(null);
@@ -1530,8 +1571,8 @@ export default function ChallengeManagementModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-7xl my-8 flex flex-col overflow-hidden max-h-[92vh]">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+      <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-1.5rem)] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 bg-[#0B253A] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1730,6 +1771,16 @@ export default function ChallengeManagementModal({
                             <span className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-[#007B3D] border border-emerald-200">
                               {formatVerificationTypeLabel(c.verificationType, c.autoCheckType, c.dynamicFlag)}
                             </span>
+                            {c.targetTeam && TEAM_META[c.targetTeam] && (
+                              <span
+                                className={clsx(
+                                  'inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded border',
+                                  TEAM_META[c.targetTeam].badge
+                                )}
+                              >
+                                {TEAM_META[c.targetTeam].label}
+                              </span>
+                            )}
                             {(!c.verificationType || c.verificationType === 'FLAG') &&
                               !c.dynamicFlag &&
                               !c.flag && (
@@ -1919,8 +1970,8 @@ export default function ChallengeManagementModal({
 
       {/* ADD MODAL */}
       {isAddOpen && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 shadow-2xl overflow-y-auto max-h-[92vh]">
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl overflow-y-auto max-h-[94vh]">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
               Shto Sfidë të Re &amp; Specifiko Hardware në Proxmox
             </h3>
@@ -1961,8 +2012,8 @@ export default function ChallengeManagementModal({
 
       {/* EDIT MODAL */}
       {editingChallenge && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 shadow-2xl overflow-y-auto max-h-[92vh]">
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl overflow-y-auto max-h-[94vh]">
             <h3 className="text-lg font-bold text-slate-900 mb-4">
               Modifiko Sfidën: {editingChallenge.name}
             </h3>
@@ -2003,8 +2054,8 @@ export default function ChallengeManagementModal({
 
       {/* RESTORE CSV MODAL */}
       {isRestoreOpen && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full p-6 shadow-2xl overflow-y-auto max-h-[92vh] space-y-5">
+        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl overflow-y-auto max-h-[94vh] space-y-5">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">

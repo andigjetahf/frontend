@@ -1,14 +1,15 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import type { AdminUser, UserRole } from '@/types';
+import type { AdminUser, TeamType } from '@/types';
 import {
   getAdminUsers,
-  createAdminUser,
   updateAdminUser,
   rebalanceAdminUsers,
   deleteAdminUser,
+  assignUserToTeam,
 } from '@/lib/backendApi';
+import { TEAM_ORDER, TEAM_META } from '@/lib/teamMeta';
 import {
   DIFFICULTY_LEVELS,
   getAllowedLevelsForUser,
@@ -47,24 +48,15 @@ export default function UserManagementModal({
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'USER'>('ALL');
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
+  const [teamFilter, setTeamFilter] = useState<'ALL' | 'UNASSIGNED' | TeamType>('ALL');
 
-  const [isAddOpen, setIsAddOpen] = useState(false);
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [updatingLevelId, setUpdatingLevelId] = useState<string | null>(null);
+  const [updatingTeamId, setUpdatingTeamId] = useState<string | null>(null);
   const [rebalancing, setRebalancing] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [adjustUserTarget, setAdjustUserTarget] = useState<AdminUser | null>(null);
-
-  const [formData, setFormData] = useState({
-    username: '',
-    displayName: '',
-    email: '',
-    role: 'USER' as UserRole,
-    level: 'Easy',
-    preferredNode: 'AUTO',
-  });
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -90,6 +82,8 @@ export default function UserManagementModal({
       const userLevel = normalizeDifficultyOption(u.level);
       const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
       const matchesLevel = levelFilter === 'ALL' || userLevel === levelFilter;
+      const matchesTeam =
+        teamFilter === 'ALL' ? true : teamFilter === 'UNASSIGNED' ? !u.team : u.team === teamFilter;
       const q = search.toLowerCase();
       const matchesSearch =
         !search ||
@@ -97,41 +91,28 @@ export default function UserManagementModal({
         u.displayName.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         userLevel.toLowerCase().includes(q) ||
+        (u.team && TEAM_META[u.team]?.label.toLowerCase().includes(q)) ||
         (u.assignedNode && u.assignedNode.toLowerCase().includes(q));
-      return matchesRole && matchesLevel && matchesSearch;
+      return matchesRole && matchesLevel && matchesTeam && matchesSearch;
     });
-  }, [users, roleFilter, levelFilter, search]);
+  }, [users, roleFilter, levelFilter, teamFilter, search]);
 
-  const openAdd = () => {
-    setFormData({
-      username: '',
-      displayName: '',
-      email: '',
-      role: 'USER',
-      level: 'Easy',
-      preferredNode: 'AUTO',
-    });
-    setFormError(null);
-    setIsAddOpen(true);
-  };
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.username || !formData.displayName || !formData.email) {
-      setFormError('Ju lutem plotësoni të gjitha fushat e kërkuara.');
-      return;
-    }
-    setActionLoading(true);
-    setFormError(null);
+  const handleChangeTeam = async (userId: string, nextTeam: string) => {
+    setUpdatingTeamId(userId);
+    setError(null);
+    setNotice(null);
     try {
-      await createAdminUser(formData);
-      setIsAddOpen(false);
+      const value = nextTeam ? (nextTeam as TeamType) : null;
+      const res = await assignUserToTeam(userId, value);
+      setNotice(res.message);
       await fetchUsers();
       onUserCountChanged?.();
     } catch (err: any) {
-      setFormError(err?.response?.data?.error || 'Dështoi krijimi i përdoruesit.');
+      setError(
+        err?.response?.data?.error || 'Dështoi ndryshimi i grupit (Ekipit) për përdoruesin.'
+      );
     } finally {
-      setActionLoading(false);
+      setUpdatingTeamId(null);
     }
   };
 
@@ -192,8 +173,8 @@ export default function UserManagementModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-6xl my-8 flex flex-col overflow-hidden max-h-[90vh]">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3">
+      <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-none h-[calc(100vh-1rem)] sm:h-[calc(100vh-1.5rem)] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 bg-[#0B253A] text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -203,7 +184,8 @@ export default function UserManagementModal({
             <div>
               <h2 className="text-lg font-bold">Drejtoriumi i Përdoruesve &amp; Parapërcaktimi Proxmox</h2>
               <p className="text-xs text-slate-300">
-                Core-Backend parapërcakton nyjen optimale (pms1 / pms2 / pms3) për çdo student
+                Përdoruesit sinkronizohen automatikisht vetëm nga Active Directory (LDAP) dhe
+                marrin nyjen optimale (pms1 / pms2 / pms3)
               </p>
             </div>
           </div>
@@ -255,6 +237,20 @@ export default function UserManagementModal({
                 </option>
               ))}
             </select>
+
+            <select
+              value={teamFilter}
+              onChange={(e) => setTeamFilter(e.target.value as 'ALL' | 'UNASSIGNED' | TeamType)}
+              className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-[#007B3D]"
+            >
+              <option value="ALL">Ekipi: Të Gjitha</option>
+              <option value="UNASSIGNED">Pa Ekip</option>
+              {TEAM_ORDER.map((t) => (
+                <option key={t} value={t}>
+                  {TEAM_META[t].label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
@@ -270,12 +266,6 @@ export default function UserManagementModal({
               className="text-xs font-semibold text-slate-600 hover:text-[#005073] bg-white px-3 py-2 rounded-xl border border-slate-200 transition-colors"
             >
               ↻ Rifresko
-            </button>
-            <button
-              onClick={openAdd}
-              className="text-xs font-bold text-white bg-[#007B3D] hover:bg-[#006632] transition-all px-4 py-2 rounded-xl shadow-sm"
-            >
-              + Shto Përdorues
             </button>
           </div>
         </div>
@@ -305,16 +295,14 @@ export default function UserManagementModal({
               </span>
             </div>
           ) : filteredUsers.length === 0 ? (
-            <div className="text-center py-16 border border-dashed border-slate-300 rounded-2xl">
-              <p className="text-slate-500 text-sm mb-2">
+            <div className="text-center py-16 border border-dashed border-slate-300 rounded-2xl px-6">
+              <p className="text-slate-600 text-sm font-medium mb-1">
                 Nuk u gjet asnjë përdorues me këtë filtër.
               </p>
-              <button
-                onClick={openAdd}
-                className="text-xs font-semibold text-[#007B3D] hover:underline"
-              >
-                + Krijo një përdorues të ri tani
-              </button>
+              <p className="text-xs text-slate-500">
+                Përdoruesit shfaqen automatikisht këtu sapo identifikohen përmes Active Directory
+                (LDAP).
+              </p>
             </div>
           ) : (
             <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-academy-sm">
@@ -326,6 +314,7 @@ export default function UserManagementModal({
                         'Përdoruesi',
                         'Email',
                         'Roli',
+                        'Ekipi (Team)',
                         'Kategoria (Niveli)',
                         'Nyja Proxmox (Pre-caktuar)',
                         'Pikët',
@@ -361,6 +350,34 @@ export default function UserManagementModal({
                           >
                             {u.role}
                           </span>
+                          {u.isTester && (
+                            <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                              CTFTester
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <select
+                            value={u.team || ''}
+                            disabled={updatingTeamId === u.id}
+                            onChange={(e) => handleChangeTeam(u.id, e.target.value)}
+                            className={clsx(
+                              'border rounded-lg px-2 py-1 text-[11px] font-bold transition-colors focus:border-[#007B3D]',
+                              u.team && TEAM_META[u.team]
+                                ? TEAM_META[u.team].badge
+                                : 'bg-white border-slate-300 text-slate-600',
+                              updatingTeamId === u.id && 'opacity-50 cursor-wait'
+                            )}
+                          >
+                            <option value="" className="bg-white text-slate-700">
+                              — Pa Ekip —
+                            </option>
+                            {TEAM_ORDER.map((t) => (
+                              <option key={t} value={t} className="bg-white text-slate-900">
+                                {TEAM_META[t].label}
+                              </option>
+                            ))}
+                          </select>
                         </td>
                         <td className="px-4 py-3">
                           {(() => {
@@ -419,6 +436,17 @@ export default function UserManagementModal({
                             {u.totalPoints ?? 0}
                           </span>
                           <span className="text-slate-500 text-[10px] ml-1">pts</span>
+                          {(u.convertedPoints ?? 0) > 0 && (
+                            <span className="block text-[10px] text-slate-500">
+                              Hist: {u.historicalPoints ?? u.totalPoints ?? 0} · Konv:{' '}
+                              {u.convertedPoints}
+                            </span>
+                          )}
+                          {(u.teamPoints ?? 0) > 0 && (
+                            <span className="block text-[10px] font-semibold text-emerald-700">
+                              Ekipi: +{u.teamPoints} pts ({u.teamWinsCount ?? 0} fitore)
+                            </span>
+                          )}
                           {(u.adjustmentPoints ?? 0) !== 0 && (
                             <span
                               className={clsx(
@@ -470,126 +498,9 @@ export default function UserManagementModal({
           <span>
             Shfaqur: {filteredUsers.length} nga {users.length} përdorues gjithsej
           </span>
-          <span>Parapërcaktimi: Core-Backend zgjedh pms1 / pms2 / pms3 me ngarkesë optimale</span>
+          <span>Autentikim 100% LDAP (Active Directory) · Parapërcaktim pms1 / pms2 / pms3</span>
         </div>
       </div>
-
-      {/* ADD USER MODAL */}
-      {isAddOpen && (
-        <div className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <h3 className="text-lg font-bold text-slate-900 mb-4">
-              Shto Përdorues të Ri në Platformë
-            </h3>
-            {formError && (
-              <div className="mb-4 p-3 border border-rose-200 bg-rose-50 rounded-xl text-rose-800 text-xs">
-                ⚠ {formError}
-              </div>
-            )}
-            <form onSubmit={handleCreate} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Username *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="p.sh. agjeta"
-                  value={formData.username}
-                  onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Emri i Plotë (Display Name) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="p.sh. Andi Gjeta"
-                  value={formData.displayName}
-                  onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Email *</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="p.sh. andigjeta@harryfultz.local"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Roli</label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => setFormData({ ...formData, role: e.target.value as UserRole })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-900 focus:border-[#007B3D]"
-                  >
-                    <option value="USER">USER (Student)</option>
-                    <option value="ADMIN">ADMIN</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Kategoria (Niveli)
-                  </label>
-                  <select
-                    value={formData.level}
-                    onChange={(e) => setFormData({ ...formData, level: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-[#007B3D] font-bold focus:border-[#007B3D]"
-                  >
-                    {DIFFICULTY_LEVELS.map((lvl) => (
-                      <option key={lvl} value={lvl}>
-                        {lvl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Nyja Proxmox</label>
-                  <select
-                    value={formData.preferredNode}
-                    onChange={(e) => setFormData({ ...formData, preferredNode: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-[#005073] font-bold focus:border-[#007B3D]"
-                  >
-                    <option value="AUTO">AUTO (Best Node)</option>
-                    <option value="pms1">pms1</option>
-                    <option value="pms2">pms2</option>
-                    <option value="pms3">pms3</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsAddOpen(false)}
-                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
-                >
-                  Anulo
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="px-5 py-2 bg-[#007B3D] hover:bg-[#006632] text-white font-bold rounded-xl disabled:opacity-50"
-                >
-                  {actionLoading ? 'Duke krijuar...' : 'Krijo Përdorues'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* DELETE CONFIRMATION */}
       {deletingUser && (

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { login as authLogin, changePassword } from '@/lib/authApi';
-import type { AuthStatus } from '@/types';
+import { getPublicSystemStatus } from '@/lib/backendApi';
+import type { AuthStatus, MaintenanceStatus } from '@/types';
 
 type LoginPhase = 'login' | 'must-change-password';
 
@@ -15,6 +16,7 @@ function StatusBanner({ status, message }: { status: AuthStatus; message: string
     ACCOUNT_LOCKED: 'border-rose-200 bg-rose-50 text-rose-800',
     ACCOUNT_EXPIRED: 'border-amber-200 bg-amber-50 text-amber-800',
     UNAUTHORIZED_GROUP: 'border-rose-200 bg-rose-50 text-rose-800 font-semibold',
+    MAINTENANCE_MODE: 'border-amber-300 bg-amber-50 text-amber-900 font-semibold',
     SERVICE_ERROR: 'border-orange-200 bg-orange-50 text-orange-800',
   };
   const cls = styles[status] ?? 'border-slate-200 bg-slate-50 text-slate-700';
@@ -43,6 +45,13 @@ export default function LoginPage() {
   const [errorStatus, setErrorStatus] = useState<AuthStatus | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [maintenanceStatus, setMaintenanceStatus] = useState<MaintenanceStatus | null>(null);
+
+  useEffect(() => {
+    getPublicSystemStatus()
+      .then((res) => setMaintenanceStatus(res))
+      .catch(() => null);
+  }, []);
 
   useEffect(() => {
     if (!isLoading && user) {
@@ -125,7 +134,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F4F7FA]">
       {/* Left Brand / NetAcad Showcase Panel */}
-      <div className="lg:w-[46%] netacad-hero-pattern text-white flex flex-col justify-between p-8 sm:p-12 lg:p-14 relative overflow-hidden">
+      <div className="lg:w-[48%] netacad-hero-pattern text-white flex flex-col justify-between p-6 sm:p-10 lg:p-12 relative overflow-hidden">
         {/* Top Brand */}
         <Link href="/" className="relative z-10 flex items-center gap-3 w-fit group">
           <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur border border-white/20 flex items-center justify-center group-hover:scale-105 transition-transform">
@@ -143,7 +152,7 @@ export default function LoginPage() {
         </Link>
 
         {/* Middle Showcase Copy */}
-        <div className="relative z-10 my-10 lg:my-0 space-y-6 max-w-lg">
+        <div className="relative z-10 my-8 lg:my-0 space-y-5 max-w-xl">
           <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide uppercase px-3 py-1 rounded-full bg-white/10 text-[#38BDF8] border border-white/15">
             <span className="w-2 h-2 rounded-full bg-[#00B55E]" />
             Praktikë e Sigurt në Kohë Reale
@@ -186,9 +195,9 @@ export default function LoginPage() {
       </div>
 
       {/* Right Sign-In Form Panel */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md space-y-6">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-academy-lg p-7 sm:p-9 space-y-6">
+      <div className="flex-1 flex items-center justify-center p-4 sm:p-8 lg:p-10">
+        <div className="w-full max-w-lg space-y-5">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-academy-lg p-6 sm:p-8 space-y-5">
             {phase === 'login' ? (
               <>
                 <div className="space-y-1.5">
@@ -205,6 +214,15 @@ export default function LoginPage() {
 
                 {errorStatus && errorMsg && (
                   <StatusBanner status={errorStatus} message={errorMsg} />
+                )}
+                {maintenanceStatus?.maintenanceEnabled && errorStatus !== 'MAINTENANCE_MODE' && (
+                  <div className="border border-amber-300 bg-amber-50 text-amber-900 text-xs rounded-xl px-4 py-3 leading-relaxed">
+                    <div className="font-bold">🛠 Përditësim / Mirëmbajtje Aktive</div>
+                    <p className="mt-0.5">
+                      {maintenanceStatus.maintenanceMessage ||
+                        'Platforma është në rregullim. Vetëm Administratori dhe Testerët (CTFTester) mund të hyjnë.'}
+                    </p>
+                  </div>
                 )}
                 {successMsg && (
                   <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs rounded-xl px-4 py-3 font-medium">
@@ -286,6 +304,15 @@ export default function LoginPage() {
 
                 {errorStatus && errorMsg && (
                   <StatusBanner status={errorStatus} message={errorMsg} />
+                )}
+                {maintenanceStatus?.maintenanceEnabled && errorStatus !== 'MAINTENANCE_MODE' && (
+                  <div className="border border-amber-300 bg-amber-50 text-amber-900 text-xs rounded-xl px-4 py-3 leading-relaxed">
+                    <div className="font-bold">🛠 Përditësim / Mirëmbajtje Aktive</div>
+                    <p className="mt-0.5">
+                      {maintenanceStatus.maintenanceMessage ||
+                        'Platforma është në rregullim. Vetëm Administratori dhe Testerët (CTFTester) mund të hyjnë.'}
+                    </p>
+                  </div>
                 )}
                 {successMsg && (
                   <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs rounded-xl px-4 py-3 font-medium">
