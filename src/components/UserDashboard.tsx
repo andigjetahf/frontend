@@ -7,7 +7,6 @@ import type {
   Instance,
   InstanceHistoryItem,
   NotificationItem,
-  PlacementRecommendation,
   ScoreboardEntry,
   SiaStatusResponse,
   TeamStandingsItem,
@@ -22,7 +21,6 @@ import {
   getMyInstanceStatus,
   getMyNotifications,
   getMyTeamState,
-  getPlacementRecommendation,
   getTeamScoreboard,
   getUserScoreboard,
   markNotificationRead,
@@ -100,9 +98,17 @@ function DifficultyBadge({ difficulty }: { difficulty: string }) {
 
 function getCategoryAccent(category: string): string {
   const lower = category.toLowerCase();
+  if (lower.includes('xss')) return 'from-[#D97706] to-[#F59E0B]';
+  if (lower.includes('misconfig') || lower.includes('sensitive')) {
+    return 'from-[#B91C1C] to-[#EF4444]';
+  }
+  if (lower.includes('validation') || lower.includes('redirect')) {
+    return 'from-[#6D28D9] to-[#8B5CF6]';
+  }
   if (lower.includes('network')) return 'from-[#005073] to-[#049FD9]';
   if (lower.includes('privilege')) return 'from-[#0B253A] to-[#007B3D]';
   if (lower.includes('reverse') || lower.includes('crypto')) return 'from-[#1E293B] to-[#4F46E5]';
+  if (lower.includes('misc')) return 'from-[#0F766E] to-[#14B8A6]';
   return 'from-[#007B3D] to-[#1D9A58]';
 }
 
@@ -113,7 +119,6 @@ export default function UserDashboard() {
   const [history, setHistory] = useState<InstanceHistoryItem[]>([]);
   const [totalAttempts, setTotalAttempts] = useState(0);
   const [attemptsByChallenge, setAttemptsByChallenge] = useState<Record<string, number>>({});
-  const [placement, setPlacement] = useState<PlacementRecommendation | null>(null);
   const [userLevel, setUserLevel] = useState<string>('Easy');
   const [myTotalPoints, setMyTotalPoints] = useState(0);
   const [myHistoricalPoints, setMyHistoricalPoints] = useState(0);
@@ -126,6 +131,7 @@ export default function UserDashboard() {
   const [bankModalOpen, setBankModalOpen] = useState(false);
   const [siaStatus, setSiaStatus] = useState<SiaStatusResponse | null>(null);
   const [siaModalOpen, setSiaModalOpen] = useState(false);
+  const [siaInitialSlug, setSiaInitialSlug] = useState<string | null>(null);
   const [teamState, setTeamState] = useState<UserTeamStateResponse | null>(null);
   const [teamStandings, setTeamStandings] = useState<TeamStandingsItem[]>([]);
   const [activeStudentTab, setActiveStudentTab] = useState<'LABS' | 'TEAM'>('LABS');
@@ -160,15 +166,23 @@ export default function UserDashboard() {
   const pollRef = useRef<NodeJS.Timeout | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
+  const handleSiaStatusLoaded = useCallback((st: SiaStatusResponse) => {
+    setSiaStatus(st);
+  }, []);
+
+  const openSiaModal = useCallback((challengeSlug?: string | null) => {
+    setSiaInitialSlug(challengeSlug ?? null);
+    setSiaModalOpen(true);
+  }, []);
+
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoadingData(true);
     if (!silent) setError(null);
     try {
-      const [cList, instStatus, rec, meProfile, histRes, sbList, bankRes, siaRes, teamRes, teamSb, notifRes] =
+      const [cList, instStatus, meProfile, histRes, sbList, bankRes, siaRes, teamRes, teamSb, notifRes] =
         await Promise.all([
           getChallenges(),
           getMyInstanceStatus(),
-          getPlacementRecommendation(),
           getMe().catch(() => null),
           getMyInstanceHistory(),
           getUserScoreboard(),
@@ -180,7 +194,6 @@ export default function UserDashboard() {
         ]);
       setChallenges(cList);
       setInstance(instStatus.instance);
-      setPlacement(rec);
       setBankState(bankRes);
       setSiaStatus(siaRes);
       setTeamState(teamRes);
@@ -558,7 +571,7 @@ export default function UserDashboard() {
 
               <button
                 type="button"
-                onClick={() => setSiaModalOpen(true)}
+                onClick={() => openSiaModal(null)}
                 className="sm:col-span-3 text-left bg-white/10 hover:bg-white/15 backdrop-blur border border-white/20 hover:border-[#38BDF8]/60 rounded-xl px-3.5 py-2.5 transition-all group"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -572,12 +585,27 @@ export default function UserDashboard() {
                 </div>
                 <div className="mt-1 text-[11px] text-slate-200 flex items-center justify-between gap-2">
                   <span className="truncate">Asistente AI</span>
-                  <span className="font-mono text-[10px] font-bold text-emerald-300 shrink-0">
-                    {siaStatus
-                      ? siaStatus.isUnlimitedRole
-                        ? 'Admin'
-                        : `${siaStatus.remainingToday}/${siaStatus.dailyLimit} sot`
-                      : '10/10 sot'}
+                  <span
+                    className={clsx(
+                      'font-mono text-[10px] font-bold shrink-0',
+                      !siaStatus
+                        ? 'text-rose-300'
+                        : !siaStatus.isEnabled || !siaStatus.cloudflareConfigured
+                        ? 'text-amber-300'
+                        : !siaStatus.isUnlimitedRole && siaStatus.remainingToday <= 0
+                        ? 'text-rose-300'
+                        : 'text-emerald-300'
+                    )}
+                  >
+                    {!siaStatus
+                      ? 'Offline'
+                      : !siaStatus.isEnabled
+                      ? 'Çaktivizuar'
+                      : !siaStatus.cloudflareConfigured
+                      ? 'Pa konfiguruar'
+                      : siaStatus.isUnlimitedRole
+                      ? 'Admin · Online'
+                      : `${siaStatus.remainingToday}/${siaStatus.dailyLimit} sot`}
                   </span>
                 </div>
               </button>
@@ -849,9 +877,19 @@ export default function UserDashboard() {
                   </div>
                 </div>
 
-                <span className="font-mono text-xs font-bold text-[#005073] bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-lg self-start sm:self-center">
-                  Sesioni #{instance.attemptNumber ?? 1}
-                </span>
+                <div className="flex items-center gap-2 self-start sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => openSiaModal(instance.challenge?.slug ?? null)}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-[#049FD9] hover:bg-[#0284C7] text-white transition-colors"
+                  >
+                    <span>🤖</span>
+                    <span>Pyet Sia-n</span>
+                  </button>
+                  <span className="font-mono text-xs font-bold text-[#005073] bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-lg">
+                    Sesioni #{instance.attemptNumber ?? 1}
+                  </span>
+                </div>
               </div>
 
               {/* NetAcad Visual 6-Step Progress Stepper */}
@@ -933,6 +971,7 @@ export default function UserDashboard() {
               onStop={handleStop}
               onExtend={handleExtend}
               onVerified={() => fetchData(true)}
+              onAskSia={() => openSiaModal(instance.challenge?.slug ?? null)}
               stopping={stopping}
               extending={extending}
             />
@@ -1179,7 +1218,11 @@ export default function UserDashboard() {
                               ) : starting && selectedChallenge === ch.id ? (
                                 <>
                                   <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                  <span>Po niset në Proxmox...</span>
+                                  <span>
+                                    {ch.runtimeType === 'DOCKER'
+                                      ? 'Po niset laboratori...'
+                                      : 'Po niset në Proxmox...'}
+                                  </span>
                                 </>
                               ) : (
                                 <span>Fillo Laboratorin →</span>
@@ -1218,6 +1261,14 @@ export default function UserDashboard() {
                                   : 'Dorëzo Flag'}
                               </button>
                             )}
+                            <button
+                              type="button"
+                              title="Pyet asistenten Sia AI për këtë sfidë"
+                              onClick={() => openSiaModal(ch.slug)}
+                              className="font-semibold text-xs py-2.5 px-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-[#007B3D] hover:bg-[#007B3D] hover:text-white transition-colors whitespace-nowrap"
+                            >
+                              🤖 Sia
+                            </button>
                           </div>
                         );
                       })()}
@@ -1705,13 +1756,25 @@ export default function UserDashboard() {
                     {modalCh.category} · {modalCh.difficulty} · {modalCh.points} pikë
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setVerifyModalChallengeId(null)}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 px-2.5 py-1 rounded-lg border border-slate-200"
-                >
-                  ✕
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyModalChallengeId(null);
+                      openSiaModal(modalCh.slug);
+                    }}
+                    className="text-xs font-bold px-3 py-1 rounded-lg bg-emerald-50 text-[#007B3D] border border-emerald-200 hover:bg-[#007B3D] hover:text-white transition-colors"
+                  >
+                    🤖 Pyet Sia-n
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVerifyModalChallengeId(null)}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-900 px-2.5 py-1 rounded-lg border border-slate-200"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
 
               {modalCh.description && (
@@ -1767,8 +1830,9 @@ export default function UserDashboard() {
 
       <SiaUserModal
         isOpen={siaModalOpen}
+        initialChallengeSlug={siaInitialSlug}
         onClose={() => setSiaModalOpen(false)}
-        onStatusLoaded={(st) => setSiaStatus(st)}
+        onStatusLoaded={handleSiaStatusLoaded}
       />
 
       <StudentUpdatesAndReportModal

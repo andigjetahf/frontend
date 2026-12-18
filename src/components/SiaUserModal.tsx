@@ -17,6 +17,7 @@ import clsx from 'clsx';
 
 interface SiaUserModalProps {
   isOpen: boolean;
+  initialChallengeSlug?: string | null;
   onClose: () => void;
   onStatusLoaded?: (status: SiaStatusResponse) => void;
 }
@@ -30,6 +31,7 @@ function formatTimeShort(iso?: string | null): string {
 
 export default function SiaUserModal({
   isOpen,
+  initialChallengeSlug,
   onClose,
   onStatusLoaded,
 }: SiaUserModalProps) {
@@ -47,6 +49,12 @@ export default function SiaUserModal({
   const activeConvIdRef = useRef<string | null>(null);
   activeConvIdRef.current = activeConvId;
 
+  const onStatusLoadedRef = useRef(onStatusLoaded);
+  onStatusLoadedRef.current = onStatusLoaded;
+
+  const initialChallengeSlugRef = useRef<string | null | undefined>(initialChallengeSlug);
+  initialChallengeSlugRef.current = initialChallengeSlug;
+
   const loadInitial = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -57,24 +65,42 @@ export default function SiaUserModal({
       ]);
       setStatus(st);
       setConversations(convs);
-      onStatusLoaded?.(st);
+      onStatusLoadedRef.current?.(st);
 
-      if (st.activeChallenge?.slug) {
-        setSelectedSlug((prev) => prev || st.activeChallenge!.slug);
-      }
-
-      if (convs.length > 0 && !activeConvIdRef.current) {
-        const first = convs[0];
-        setActiveConvId(first.id);
-        const detail = await getSiaConversationMessages(first.id).catch(() => null);
-        if (detail) setMessages(detail.messages);
+      const requestedSlug = (initialChallengeSlugRef.current || '').trim();
+      if (requestedSlug) {
+        const matchedConv = convs.find(
+          (c) => (c.challengeSlug || '').toLowerCase() === requestedSlug.toLowerCase()
+        );
+        if (matchedConv) {
+          setActiveConvId(matchedConv.id);
+          const detail = await getSiaConversationMessages(matchedConv.id).catch(() => null);
+          setMessages(detail?.messages || []);
+          setSelectedSlug(detail?.conversation.challengeSlug || requestedSlug);
+        } else {
+          setActiveConvId(null);
+          setMessages([]);
+          setSelectedSlug(requestedSlug);
+        }
+      } else if (!activeConvIdRef.current) {
+        let targetSlug = st.activeChallenge?.slug || '';
+        if (convs.length > 0) {
+          const first = convs[0];
+          setActiveConvId(first.id);
+          const detail = await getSiaConversationMessages(first.id).catch(() => null);
+          if (detail) {
+            setMessages(detail.messages);
+            targetSlug = detail.conversation.challengeSlug || st.activeChallenge?.slug || '';
+          }
+        }
+        setSelectedSlug(targetSlug);
       }
     } catch (err: any) {
       setError(err?.response?.data?.error || 'Nuk u lidh dot me shërbimin Sia AI.');
     } finally {
       setLoading(false);
     }
-  }, [onStatusLoaded]);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -94,9 +120,7 @@ export default function SiaUserModal({
     try {
       const detail = await getSiaConversationMessages(id);
       setMessages(detail.messages);
-      if (detail.conversation.challengeSlug) {
-        setSelectedSlug(detail.conversation.challengeSlug);
-      }
+      setSelectedSlug(detail.conversation.challengeSlug || '');
     } catch (err: any) {
       setError(err?.response?.data?.error || 'Dështoi hapja e bisedës.');
     }
@@ -106,9 +130,7 @@ export default function SiaUserModal({
     setActiveConvId(null);
     setMessages([]);
     setError(null);
-    if (status?.activeChallenge?.slug) {
-      setSelectedSlug(status.activeChallenge.slug);
-    }
+    setSelectedSlug(status?.activeChallenge?.slug || '');
   };
 
   const handleDeleteConversation = async (id: string) => {
@@ -156,7 +178,7 @@ export default function SiaUserModal({
       const updatedConvs = await getMySiaConversations().catch(() => conversations);
       setConversations(updatedConvs);
       if (status) {
-        onStatusLoaded?.({
+        onStatusLoadedRef.current?.({
           ...status,
           usedToday: res.usedToday,
           dailyLimit: res.dailyLimit,
@@ -174,7 +196,8 @@ export default function SiaUserModal({
   const quotaBlocked =
     Boolean(status && !status.isUnlimitedRole && status.remainingToday <= 0);
   const serviceUnavailable =
-    Boolean(status && (!status.isEnabled || !status.cloudflareConfigured));
+    Boolean(status && !status.cloudflareConfigured) ||
+    Boolean(status && !status.isEnabled && !status.isUnlimitedRole);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
@@ -188,9 +211,6 @@ export default function SiaUserModal({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold">{status?.botName || 'Sia AI'}</h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#007B3D] text-white">
-                  Cloudflare AI
-                </span>
               </div>
               <p className="text-xs text-slate-300">
                 {status?.roleTitle || 'Asistente Edukative e CyberRange'}
@@ -305,7 +325,7 @@ export default function SiaUserModal({
                   </select>
                 </div>
                 <span className="text-[11px] text-slate-500">
-                  Sia ndihmon me hapa &amp; koncepte (pa dhënë flag-e).
+                  Sia të ndihmon me përdorimin e CyberRange dhe të menduarit kritik (pa dhënë zgjidhje).
                 </span>
               </div>
             )}
@@ -323,7 +343,7 @@ export default function SiaUserModal({
             )}
             {status && status.isEnabled && !status.cloudflareConfigured && (
               <div className="mx-4 mt-3 border border-amber-200 bg-amber-50 rounded-xl px-3.5 py-2.5 text-xs text-amber-900">
-                Lidhja me Cloudflare AI nuk është konfiguruar ende nga Administratori.
+                Asistentja Sia AI nuk është aktivizuar ende nga Administratori.
               </div>
             )}
 
@@ -340,8 +360,7 @@ export default function SiaUserModal({
                     Përshëndetje! Unë jam {status?.botName || 'Sia AI'}
                   </h3>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Më pyet për komanda Linux, koncepte rrjeti, dobësi web, ose kur ngec te një laborator.
-                    Unë udhëzoj me hapa edukativë bazuar në rregullat dhe njohuritë e shkollës.
+                    Të ndihmoj hap pas hapi si të përdorësh platformën CyberRange dhe si të mendosh vetë për sfidat — me gjuhë të thjeshtë, pa pasur nevojë për njohuri të mëparshme dhe pa dhënë zgjidhje të gatshme.
                   </p>
                 </div>
               ) : (
@@ -366,11 +385,6 @@ export default function SiaUserModal({
                     <div className="text-[10px] text-slate-400 mt-1 px-1 flex items-center gap-2">
                       <span>{m.role === 'USER' ? 'Ti' : status?.botName || 'Sia'}</span>
                       <span>{formatTimeShort(m.createdAt)}</span>
-                      {Array.isArray(m.knowledgeUsed) && m.knowledgeUsed.length > 0 && (
-                        <span className="text-[#005073] font-medium">
-                          · {m.knowledgeUsed.length} njohuri
-                        </span>
-                      )}
                     </div>
                   </div>
                 ))
@@ -399,7 +413,7 @@ export default function SiaUserModal({
                     void handleSend();
                   }
                 }}
-                disabled={sending || quotaBlocked || (serviceUnavailable && !status?.isUnlimitedRole)}
+                disabled={sending || quotaBlocked || serviceUnavailable}
                 placeholder={
                   quotaBlocked
                     ? 'Limiti ditor u arrit për sot...'
@@ -413,7 +427,7 @@ export default function SiaUserModal({
                   sending ||
                   !inputText.trim() ||
                   quotaBlocked ||
-                  (serviceUnavailable && !status?.isUnlimitedRole)
+                  serviceUnavailable
                 }
                 className="px-4 py-2.5 rounded-xl bg-[#007B3D] hover:bg-[#006632] text-white text-xs font-bold transition-colors disabled:opacity-50 shrink-0"
               >

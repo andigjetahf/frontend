@@ -37,6 +37,7 @@ interface ChallengeManagementModalProps {
   isOpen: boolean;
   onClose: () => void;
   onChallengeCountChanged?: () => void;
+  onOpenSiaKnowledge?: (challengeSlug: string) => void;
 }
 
 interface ChallengeFormData {
@@ -1117,6 +1118,7 @@ export default function ChallengeManagementModal({
   isOpen,
   onClose,
   onChallengeCountChanged,
+  onOpenSiaKnowledge,
 }: ChallengeManagementModalProps) {
   const [challenges, setChallenges] = useState<AdminChallenge[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1939,6 +1941,16 @@ export default function ChallengeManagementModal({
                             >
                               Edito
                             </button>
+                            {onOpenSiaKnowledge && (
+                              <button
+                                type="button"
+                                title="Shto ose shiko njohuritë e Sia AI për këtë sfidë"
+                                onClick={() => onOpenSiaKnowledge(c.slug)}
+                                className="px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-[#007B3D] hover:bg-[#007B3D] hover:text-white font-semibold transition-colors whitespace-nowrap"
+                              >
+                                🤖 Sia
+                              </button>
+                            )}
                             <button
                               onClick={() => setDeletingChallenge(c)}
                               className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-semibold transition-colors"
@@ -2031,21 +2043,34 @@ export default function ChallengeManagementModal({
                 liveStorages={liveStorages}
                 onRefreshProxmox={fetchChallenges}
               />
-              <div className="flex items-center justify-end gap-3 pt-4 mt-5 border-t border-slate-200 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setEditingChallenge(null)}
-                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
-                >
-                  Anulo
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="px-5 py-2.5 bg-[#007B3D] hover:bg-[#006632] text-white font-bold rounded-xl disabled:opacity-50"
-                >
-                  {actionLoading ? 'Duke ruajtur...' : 'Ruaj Ndryshimet'}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-5 border-t border-slate-200 text-xs">
+                <div>
+                  {onOpenSiaKnowledge && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenSiaKnowledge(editingChallenge.slug)}
+                      className="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-[#007B3D] hover:bg-[#007B3D] hover:text-white font-bold transition-colors"
+                    >
+                      🤖 Menaxho Njohuritë e Sia-s
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingChallenge(null)}
+                    className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
+                  >
+                    Anulo
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    className="px-5 py-2.5 bg-[#007B3D] hover:bg-[#006632] text-white font-bold rounded-xl disabled:opacity-50"
+                  >
+                    {actionLoading ? 'Duke ruajtur...' : 'Ruaj Ndryshimet'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

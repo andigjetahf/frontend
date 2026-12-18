@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   SiaAdminConfigResponse,
   SiaAdminStatsResponse,
+  SiaBehaviorPreset,
   SiaKnowledgeItem,
   SiaMessageItem,
 } from '@/types';
@@ -16,6 +17,7 @@ import {
   importAdminSiaKnowledgeFile,
   listAdminSiaKnowledge,
   runAdminSiaSandboxChat,
+  seedAdminDefaultSiaKnowledge,
   SIA_CATEGORY_LABELS,
   testAdminSiaCloudflare,
   updateAdminSiaConfig,
@@ -29,16 +31,20 @@ type AdminSiaTab = 'ROLE' | 'KNOWLEDGE' | 'SANDBOX' | 'STATS';
 
 interface SiaAdminModalProps {
   isOpen: boolean;
+  initialTab?: AdminSiaTab;
+  initialChallengeSlug?: string | null;
   onClose: () => void;
   onDataChanged?: () => void;
 }
 
 export default function SiaAdminModal({
   isOpen,
+  initialTab = 'ROLE',
+  initialChallengeSlug = null,
   onClose,
   onDataChanged,
 }: SiaAdminModalProps) {
-  const [tab, setTab] = useState<AdminSiaTab>('ROLE');
+  const [tab, setTab] = useState<AdminSiaTab>(initialTab);
   const [loading, setLoading] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,11 +57,14 @@ export default function SiaAdminModal({
   const [roleTitle, setRoleTitle] = useState('');
   const [behaviorPrompt, setBehaviorPrompt] = useState('');
   const [rulesPrompt, setRulesPrompt] = useState('');
-  const [cloudflareModel, setCloudflareModel] = useState('@cf/meta/llama-3.1-8b-instruct');
+  const [cloudflareModel, setCloudflareModel] = useState('@cf/meta/llama-3.1-8b-instruct-fast');
   const [temperature, setTemperature] = useState(0.35);
   const [maxTokens, setMaxTokens] = useState(700);
+  const [maxTokensInput, setMaxTokensInput] = useState('700');
   const [dailyLimitPerUser, setDailyLimitPerUser] = useState(10);
+  const [dailyLimitInput, setDailyLimitInput] = useState('10');
   const [includePlatformContext, setIncludePlatformContext] = useState(true);
+  const [showAdvancedAi, setShowAdvancedAi] = useState(false);
   const [cfTestResult, setCfTestResult] = useState<{
     connected: boolean;
     message: string;
@@ -110,12 +119,25 @@ export default function SiaAdminModal({
       setCloudflareModel(cfgRes.config.cloudflareModel);
       setTemperature(cfgRes.config.temperature);
       setMaxTokens(cfgRes.config.maxTokens);
+      setMaxTokensInput(String(cfgRes.config.maxTokens));
       setDailyLimitPerUser(cfgRes.config.dailyLimitPerUser);
+      setDailyLimitInput(String(cfgRes.config.dailyLimitPerUser));
       setIncludePlatformContext(cfgRes.config.includePlatformContext);
       setKnowledge(kbList);
       setStats(statsRes);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Nuk u ngarkua paneli i Sia AI (CT 126).');
+      setConfigMeta(null);
+      const status = err?.response?.status;
+      const backendErr = err?.response?.data?.error;
+      if (backendErr) {
+        setError(backendErr);
+      } else if (status >= 500) {
+        setError(
+          `Nuk u lidh dot me shërbimin Sia AI (HTTP ${status}). Kontrollo nëse shërbimi i Sia-s po punon dhe është konfiguruar.`
+        );
+      } else {
+        setError('Nuk u ngarkua paneli i Sia AI.');
+      }
     } finally {
       setLoading(false);
     }
@@ -123,20 +145,38 @@ export default function SiaAdminModal({
 
   useEffect(() => {
     if (isOpen) {
+      setTab(initialTab);
+      if (initialChallengeSlug) {
+        setEditingKbId(null);
+        setKbChallengeSlug(initialChallengeSlug);
+        setKbCategory('CHALLENGE_GUIDE');
+      } else {
+        setEditingKbId(null);
+        setKbChallengeSlug('');
+        setKbCategory('GENERAL');
+      }
       setNotice(null);
       setError(null);
       setCfTestResult(null);
       void loadAll();
     }
-  }, [isOpen, loadAll]);
+  }, [isOpen, initialTab, initialChallengeSlug, loadAll]);
 
   if (!isOpen) return null;
+
+  const parseBoundedInt = (raw: string, fallback: number, min: number, max: number) => {
+    const parsed = parseInt(raw.trim(), 10);
+    if (Number.isNaN(parsed)) return fallback;
+    return Math.min(max, Math.max(min, parsed));
+  };
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusyKey('save-config');
     setError(null);
     setNotice(null);
+    const nextMaxTokens = parseBoundedInt(maxTokensInput, maxTokens, 128, 2048);
+    const nextDailyLimit = parseBoundedInt(dailyLimitInput, dailyLimitPerUser, 1, 500);
     try {
       const res = await updateAdminSiaConfig({
         botName,
@@ -144,13 +184,29 @@ export default function SiaAdminModal({
         roleTitle,
         behaviorPrompt,
         rulesPrompt,
-        cloudflareModel,
+        cloudflareModel: cloudflareModel.trim(),
         temperature,
-        maxTokens,
-        dailyLimitPerUser,
+        maxTokens: nextMaxTokens,
+        dailyLimitPerUser: nextDailyLimit,
         includePlatformContext,
       });
-      setNotice(res.message);
+      setBotName(res.config.botName);
+      setIsEnabled(res.config.isEnabled);
+      setRoleTitle(res.config.roleTitle);
+      setBehaviorPrompt(res.config.behaviorPrompt);
+      setRulesPrompt(res.config.rulesPrompt);
+      setCloudflareModel(res.config.cloudflareModel);
+      setTemperature(res.config.temperature);
+      setMaxTokens(res.config.maxTokens);
+      setMaxTokensInput(String(res.config.maxTokens));
+      setDailyLimitPerUser(res.config.dailyLimitPerUser);
+      setDailyLimitInput(String(res.config.dailyLimitPerUser));
+      setIncludePlatformContext(res.config.includePlatformContext);
+      setNotice(
+        res.modelWasNormalized
+          ? `${res.message} (Profili i vjetër u përshtat automatikisht me një profil aktiv: ${res.config.cloudflareModel})`
+          : res.message
+      );
       await loadAll();
       onDataChanged?.();
     } catch (err: any) {
@@ -162,10 +218,12 @@ export default function SiaAdminModal({
 
   const handleTestCloudflare = async () => {
     setBusyKey('test-cf');
-    setError(null);
+    if (configMeta) {
+      setError(null);
+    }
     setCfTestResult(null);
     try {
-      const res = await testAdminSiaCloudflare(cloudflareModel);
+      const res = await testAdminSiaCloudflare(cloudflareModel.trim());
       setCfTestResult({
         connected: res.connected,
         message: res.message,
@@ -173,10 +231,42 @@ export default function SiaAdminModal({
       });
     } catch (err: any) {
       const data = err?.response?.data;
+      const status = err?.response?.status;
+      const jsonMsg =
+        typeof data === 'object' && data !== null ? data.message || data.error : null;
       setCfTestResult({
         connected: false,
-        message: data?.message || data?.error || 'Testi i lidhjes dështoi.',
+        message:
+          jsonMsg ||
+          (status >= 500
+            ? `Shërbimi Sia AI nuk po përgjigjet (HTTP ${status}). Kontrollo nëse shërbimi është aktiv.`
+            : 'Testi i lidhjes dështoi.'),
       });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const applyBehaviorPreset = (preset: SiaBehaviorPreset) => {
+    setRoleTitle(preset.roleTitle);
+    setBehaviorPrompt(preset.behaviorPrompt);
+    setRulesPrompt(preset.rulesPrompt);
+    setTemperature(preset.temperature);
+    setError(null);
+    setNotice(`Shablloni "${preset.label}" u aplikua. Kliko "💾 Ruaj Rolin & Sjelljen" për ta aktivizuar.`);
+  };
+
+  const handleSeedDefaultKnowledge = async () => {
+    setBusyKey('seed-kb-defaults');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await seedAdminDefaultSiaKnowledge();
+      setNotice(res.message);
+      await loadAll();
+      onDataChanged?.();
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Dështoi ngarkimi i njohurive bazë.');
     } finally {
       setBusyKey(null);
     }
@@ -296,26 +386,50 @@ export default function SiaAdminModal({
     }));
     setSandboxHistory((prev) => [...prev, { role: 'user', content: msg }]);
 
+    const nextMaxTokens = parseBoundedInt(maxTokensInput, maxTokens, 128, 2048);
+
     try {
       const res = await runAdminSiaSandboxChat({
         message: msg,
         challengeSlug: sandboxSlug || null,
         history: historyToSend,
+        overrides: {
+          botName,
+          roleTitle,
+          behaviorPrompt,
+          rulesPrompt,
+          cloudflareModel: cloudflareModel.trim(),
+          temperature,
+          maxTokens: nextMaxTokens,
+          includePlatformContext,
+        },
       });
       const usedTitles =
         res.usedKnowledge.length > 0
           ? `Njohuritë: ${res.usedKnowledge.map((k) => k.title).join(', ')}`
           : 'Pa artikull njohurish specifik';
+      const paramsSummary = res.appliedParams
+        ? `Modeli: ${res.appliedParams.model} · Saktësia: ${res.appliedParams.temperature.toFixed(2)} · Max Tokens: ${res.appliedParams.maxTokens}`
+        : `Modeli: ${res.modelUsed}`;
       setSandboxHistory((prev) => [
         ...prev,
         {
           role: 'assistant',
           content: res.reply,
-          meta: `${res.contextSummary} · ${usedTitles}`,
+          meta: `${paramsSummary} · ${res.contextSummary} · ${usedTitles}`,
         },
       ]);
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Dështoi testimi në Sandbox.');
+      const data = err?.response?.data;
+      const status = err?.response?.status;
+      const jsonErr =
+        typeof data === 'object' && data !== null ? data.error || data.details : null;
+      setError(
+        jsonErr ||
+          (status >= 500
+            ? `Gabim komunikimi me Sia AI (HTTP ${status}).`
+            : 'Dështoi testimi në Sandbox.')
+      );
     } finally {
       setBusyKey(null);
     }
@@ -356,14 +470,12 @@ export default function SiaAdminModal({
         <div className="px-5 py-4 bg-[#0B253A] text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#049FD9] text-white uppercase tracking-wider">
-              CT 126 · Sia AI
+              Sia AI
             </span>
             <div>
-              <h2 className="text-base sm:text-lg font-bold">
-                Menaxhimi i Sia AI (Cloudflare Workers AI)
-              </h2>
+              <h2 className="text-base sm:text-lg font-bold">Menaxhimi i Sia AI</h2>
               <p className="text-xs text-slate-300">
-                Përcakto rolin, sjelljen, njohuritë e platformës dhe kufirin ditor të bisedave.
+                Përcakto rolin, sjelljen, udhëzuesit e platformës/sfidave dhe kufirin ditor të bisedave.
               </p>
             </div>
           </div>
@@ -423,36 +535,51 @@ export default function SiaAdminModal({
               {/* TAB 1: ROLE & BEHAVIOR */}
               {tab === 'ROLE' && (
                 <form onSubmit={(e) => void handleSaveConfig(e)} className="space-y-4">
-                  {/* Cloudflare Status Card */}
+                  {/* AI Engine Status Card */}
                   <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-academy-sm">
                     <div className="space-y-0.5 text-xs">
                       <div className="font-bold text-slate-900 flex items-center gap-2">
-                        <span>Lidhja me Cloudflare Workers AI</span>
+                        <span>Gjendja e Motorit AI</span>
                         <span
                           className={clsx(
                             'px-2 py-0.5 rounded-full text-[10px] font-bold border',
-                            configMeta?.cloudflareConfigured
+                            !configMeta
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : configMeta.cloudflareConfigured
                               ? 'bg-emerald-50 text-[#007B3D] border-emerald-200'
                               : 'bg-amber-50 text-amber-800 border-amber-200'
                           )}
                         >
-                          {configMeta?.cloudflareConfigured
-                            ? '✓ Kredencialet në .env'
-                            : '⏳ Mungon Account ID / Token në sia/.env'}
+                          {!configMeta
+                            ? '✕ Shërbimi Sia Offline'
+                            : configMeta.cloudflareConfigured
+                            ? '✓ Lidhja AI Aktive'
+                            : '⏳ Mungon konfigurimi i motorit AI në server'}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500">
-                        Account ID dhe API Token vendosen në skedarin <code>sia/.env</code> në CT 126.
+                        Verifikon nëse motori i Sia AI po përgjigjet me cilësimet aktuale. Shtyp &ldquo;Testo Lidhjen&rdquo; për ta provuar.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyKey === 'test-cf'}
-                      onClick={() => void handleTestCloudflare()}
-                      className="px-4 py-2 rounded-xl bg-[#005073] hover:bg-[#049FD9] text-white text-xs font-bold transition-colors disabled:opacity-50"
-                    >
-                      {busyKey === 'test-cf' ? 'Duke testuar...' : '⚡ Testo Lidhjen'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {!configMeta && (
+                        <button
+                          type="button"
+                          onClick={() => void loadAll()}
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
+                        >
+                          ↻ Rifresko
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyKey === 'test-cf'}
+                        onClick={() => void handleTestCloudflare()}
+                        className="px-4 py-2 rounded-xl bg-[#005073] hover:bg-[#049FD9] text-white text-xs font-bold transition-colors disabled:opacity-50"
+                      >
+                        {busyKey === 'test-cf' ? 'Duke testuar...' : '⚡ Testo Lidhjen'}
+                      </button>
+                    </div>
                   </div>
 
                   {cfTestResult && (
@@ -473,39 +600,73 @@ export default function SiaAdminModal({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-academy-sm">
-                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-                        Identiteti &amp; Kufizimi
-                      </h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  {/* Quick Behavior Presets for non-AI admins */}
+                  {configMeta?.behaviorPresets && configMeta.behaviorPresets.length > 0 && (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 shadow-academy-sm text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <label className="block font-semibold text-slate-700 mb-1">Emri i Asistentes</label>
-                          <input
-                            type="text"
-                            value={botName}
-                            onChange={(e) => setBotName(e.target.value)}
-                            className={inputCls}
-                          />
-                        </div>
-                        <div>
-                          <label className="block font-semibold text-slate-700 mb-1">
-                            Mesazhe max / student në ditë
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            max={500}
-                            value={dailyLimitPerUser}
-                            onChange={(e) => setDailyLimitPerUser(parseInt(e.target.value, 10) || 10)}
-                            className={inputCls}
-                          />
+                          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                            ✨ Zgjedhje e Shpejtë e Sjelljes (Shabllone të Gatshme)
+                          </h3>
+                          <p className="text-[11px] text-slate-500">
+                            Kliko një stil për të mbushur automatikisht Rolin dhe Sjelljen e Sia-s pa shkruar kode teknike.
+                          </p>
                         </div>
                       </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        {configMeta.behaviorPresets.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => applyBehaviorPreset(preset)}
+                            className={clsx(
+                              'text-left rounded-xl border p-3 transition-all hover:border-[#007B3D] hover:bg-emerald-50/40',
+                              roleTitle === preset.roleTitle &&
+                                behaviorPrompt.trim() === preset.behaviorPrompt.trim()
+                                ? 'border-[#007B3D] bg-emerald-50/60'
+                                : 'border-slate-200 bg-slate-50/60'
+                            )}
+                          >
+                            <div className="font-bold text-slate-900">{preset.label}</div>
+                            <p className="text-[11px] text-slate-600 mt-1 leading-snug">
+                              {preset.description}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-                      <div className="text-xs">
+                  {/* Main simple Role, Identity & Limits */}
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-academy-sm text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                        Identiteti, Roli &amp; Kufiri Ditor
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setShowAdvancedAi((prev) => !prev)}
+                        className="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors"
+                      >
+                        {showAdvancedAi
+                          ? '▲ Fshih Cilësimet e Avancuara AI'
+                          : '⚙ Cilësime të Avancuara AI (Opsionale)'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Emri i Asistentes</label>
+                        <input
+                          type="text"
+                          value={botName}
+                          onChange={(e) => setBotName(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
                         <label className="block font-semibold text-slate-700 mb-1">
-                          Titulli i Rolit
+                          Titulli i Rolit (çfarë është Sia)
                         </label>
                         <input
                           type="text"
@@ -515,97 +676,189 @@ export default function SiaAdminModal({
                           className={inputCls}
                         />
                       </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
-                        <label className="flex items-center gap-2 font-semibold text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={isEnabled}
-                            onChange={(e) => setIsEnabled(e.target.checked)}
-                          />
-                          <span>Sia AI është Aktive për Studentët</span>
-                        </label>
-                        <label className="flex items-center gap-2 font-semibold text-slate-700">
-                          <input
-                            type="checkbox"
-                            checked={includePlatformContext}
-                            onChange={(e) => setIncludePlatformContext(e.target.checked)}
-                          />
-                          <span>Kontekst publik sfidash (pa flag-e)</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-academy-sm text-xs">
-                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-                        Parametrat e Modelit AI
-                      </h3>
                       <div>
                         <label className="block font-semibold text-slate-700 mb-1">
-                          Modeli Cloudflare Workers AI
+                          Mesazhe max / student në ditë
                         </label>
-                        <select
-                          value={
-                            configMeta?.recommendedModels.some((m) => m.id === cloudflareModel)
-                              ? cloudflareModel
-                              : '__CUSTOM__'
-                          }
+                        <input
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={dailyLimitInput}
                           onChange={(e) => {
-                            if (e.target.value !== '__CUSTOM__') {
-                              setCloudflareModel(e.target.value);
+                            const val = e.target.value;
+                            setDailyLimitInput(val);
+                            const n = parseInt(val, 10);
+                            if (!Number.isNaN(n)) {
+                              setDailyLimitPerUser(Math.min(500, Math.max(1, n)));
                             }
                           }}
+                          onBlur={() => {
+                            const n = parseBoundedInt(dailyLimitInput, dailyLimitPerUser, 1, 500);
+                            setDailyLimitPerUser(n);
+                            setDailyLimitInput(String(n));
+                          }}
                           className={inputCls}
-                        >
-                          {configMeta?.recommendedModels.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.label}
-                            </option>
-                          ))}
-                          <option value="__CUSTOM__">Model tjetër (shkruaje më poshtë)</option>
-                        </select>
-                        <input
-                          type="text"
-                          value={cloudflareModel}
-                          onChange={(e) => setCloudflareModel(e.target.value)}
-                          className={clsx(inputCls, 'mt-2 font-mono')}
-                          placeholder="@cf/meta/llama-3.1-8b-instruct"
                         />
                       </div>
+                    </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                    <div className="flex flex-wrap items-center gap-6 pt-1">
+                      <label className="flex items-center gap-2 font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={isEnabled}
+                          onChange={(e) => setIsEnabled(e.target.checked)}
+                        />
+                        <span>Sia AI është Aktive për Studentët</span>
+                      </label>
+                      <label className="flex items-center gap-2 font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={includePlatformContext}
+                          onChange={(e) => setIncludePlatformContext(e.target.checked)}
+                        />
+                        <span>Sia sheh sfidën aktive të studentit (kurrë flag-e ose detaje serveri)</span>
+                      </label>
+                    </div>
+
+                    {configMeta?.config && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                         <div>
-                          <label className="block font-semibold text-slate-700 mb-1">
-                            Temperatura ({temperature.toFixed(2)})
-                          </label>
-                          <input
-                            type="range"
-                            min={0}
-                            max={1}
-                            step={0.05}
-                            value={temperature}
-                            onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                            className="w-full"
-                          />
-                          <span className="text-[10px] text-slate-500">
-                            0.2–0.4 = më e saktë · 0.7+ = më kreative
+                          <span className="font-bold text-slate-800">Cilësimet e ruajtura në DB: </span>
+                          <span>
+                            {configMeta.recommendedModels.find((m) => m.id === configMeta.config.cloudflareModel)
+                              ?.label || configMeta.config.cloudflareModel}
                           </span>
+                          {' · '}
+                          <span>Saktësia: {configMeta.config.temperature.toFixed(2)}</span>
+                          {' · '}
+                          <span>Max Tokens: {configMeta.config.maxTokens}</span>
+                          {' · '}
+                          <span>Limiti: {configMeta.config.dailyLimitPerUser}/ditë</span>
                         </div>
-                        <div>
-                          <label className="block font-semibold text-slate-700 mb-1">
-                            Gjatësia max (Tokens)
-                          </label>
-                          <input
-                            type="number"
-                            min={128}
-                            max={2048}
-                            value={maxTokens}
-                            onChange={(e) => setMaxTokens(parseInt(e.target.value, 10) || 700)}
-                            className={inputCls}
-                          />
+                        <span className="text-[10px] font-semibold text-[#005073]">
+                          Përditësuar: {formatDateTimeShort(configMeta.config.updatedAt)}
+                        </span>
+                      </div>
+                    )}
+
+                    {showAdvancedAi && (
+                      <div className="mt-3 pt-3 border-t border-slate-200 bg-slate-50/70 rounded-xl p-3.5 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] font-bold text-[#005073]">
+                            Parametra të Motorit AI (klikoni &ldquo;Ruaj Cilësimet&rdquo; më poshtë që të ruhen pas refresh)
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block font-semibold text-slate-700 mb-1">
+                              Profili / Modeli AI
+                            </label>
+                            <select
+                              value={
+                                configMeta?.recommendedModels.some((m) => m.id === cloudflareModel)
+                                  ? cloudflareModel
+                                  : '__CUSTOM__'
+                              }
+                              onChange={(e) => {
+                                if (e.target.value !== '__CUSTOM__') {
+                                  setCloudflareModel(e.target.value);
+                                }
+                              }}
+                              className={inputCls}
+                            >
+                              {configMeta?.recommendedModels.map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.label}
+                                </option>
+                              ))}
+                              <option value="__CUSTOM__">Model tjetër (shkruaje më poshtë)</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={cloudflareModel}
+                              onChange={(e) => setCloudflareModel(e.target.value)}
+                              className={clsx(inputCls, 'mt-2 font-mono')}
+                              placeholder="@cf/meta/llama-3.1-8b-instruct-fast"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div>
+                              <label className="block font-semibold text-slate-700 mb-1">
+                                Saktësia / Kreativiteti ({temperature.toFixed(2)})
+                              </label>
+                              <input
+                                type="range"
+                                min={0}
+                                max={1}
+                                step={0.05}
+                                value={temperature}
+                                onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                                className="w-full"
+                              />
+                              <span className="text-[10px] text-slate-500 block">
+                                0.2–0.4 = më e saktë (e rekomanduar) · 0.7+ = më kreative
+                              </span>
+                            </div>
+                            <div>
+                              <label className="block font-semibold text-slate-700 mb-1">
+                                Gjatësia max (Tokens)
+                              </label>
+                              <input
+                                type="number"
+                                min={128}
+                                max={2048}
+                                value={maxTokensInput}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setMaxTokensInput(val);
+                                  const n = parseInt(val, 10);
+                                  if (!Number.isNaN(n)) {
+                                    setMaxTokens(Math.min(2048, Math.max(128, n)));
+                                  }
+                                }}
+                                onBlur={() => {
+                                  const n = parseBoundedInt(maxTokensInput, maxTokens, 128, 2048);
+                                  setMaxTokens(n);
+                                  setMaxTokensInput(String(n));
+                                }}
+                                className={inputCls}
+                              />
+                              <span className="text-[10px] text-slate-500 block mt-0.5">
+                                128–2048 tokens (700 ≈ 500 fjalë)
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                          <button
+                            type="button"
+                            disabled={busyKey === 'test-cf'}
+                            onClick={() => void handleTestCloudflare()}
+                            className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors disabled:opacity-50"
+                          >
+                            {busyKey === 'test-cf' ? 'Duke testuar...' : '⚡ Testo këtë Model'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setTab('SANDBOX')}
+                            className="px-3.5 py-2 rounded-xl border border-[#005073] bg-sky-50 hover:bg-sky-100 text-[#005073] text-xs font-bold transition-colors"
+                          >
+                            💬 Provo te Testo Sia
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={busyKey === 'save-config'}
+                            className="px-4 py-2 rounded-xl bg-[#007B3D] hover:bg-[#006632] text-white text-xs font-bold transition-colors disabled:opacity-50"
+                          >
+                            {busyKey === 'save-config' ? 'Duke ruajtur...' : '💾 Ruaj Cilësimet'}
+                          </button>
                         </div>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Prompts */}
@@ -808,13 +1061,25 @@ export default function SiaAdminModal({
                       <h3 className="font-bold text-slate-900 text-sm">
                         Baza e Njohurive ({filteredKnowledge.length})
                       </h3>
-                      <input
-                        type="text"
-                        value={kbSearch}
-                        onChange={(e) => setKbSearch(e.target.value)}
-                        placeholder="Kërko njohuri..."
-                        className="w-48 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs"
-                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyKey === 'seed-kb-defaults'}
+                          onClick={() => void handleSeedDefaultKnowledge()}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#007B3D] border border-emerald-200 text-[11px] font-bold transition-colors disabled:opacity-50"
+                        >
+                          {busyKey === 'seed-kb-defaults'
+                            ? 'Duke shtuar...'
+                            : '✨ Ngarko Njohuritë Bazë të Platformës'}
+                        </button>
+                        <input
+                          type="text"
+                          value={kbSearch}
+                          onChange={(e) => setKbSearch(e.target.value)}
+                          placeholder="Kërko njohuri..."
+                          className="w-44 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs"
+                        />
+                      </div>
                     </div>
 
                     {filteredKnowledge.length === 0 ? (
@@ -851,7 +1116,7 @@ export default function SiaAdminModal({
                                     </span>
                                   )}
                                   <span className="text-slate-400">
-                                    Prioritet: {item.priority}
+                                    Prioritet: {item.priority} · {item.content.length.toLocaleString()} karaktere
                                   </span>
                                 </div>
                               </div>
@@ -967,7 +1232,7 @@ export default function SiaAdminModal({
                       type="text"
                       value={sandboxInput}
                       onChange={(e) => setSandboxInput(e.target.value)}
-                      placeholder="Testo një pyetje (p.sh. 'Si funksionon SQL Injection te Juice Shop?')..."
+                      placeholder="Testo një pyetje (p.sh. 'Jam fillestar, si ta nis sfidën e parë në CyberRange?')..."
                       className={inputCls}
                     />
                     <button

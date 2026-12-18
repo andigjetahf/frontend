@@ -186,6 +186,8 @@ export default function AdminDashboard() {
   const [bankModalOpen, setBankModalOpen] = useState(false);
   const [bankOverview, setBankOverview] = useState<BankAdminOverviewResponse | null>(null);
   const [siaModalOpen, setSiaModalOpen] = useState(false);
+  const [siaModalTab, setSiaModalTab] = useState<'ROLE' | 'KNOWLEDGE' | 'SANDBOX' | 'STATS'>('ROLE');
+  const [siaInitialChallengeSlug, setSiaInitialChallengeSlug] = useState<string | null>(null);
   const [siaStats, setSiaStats] = useState<SiaAdminStatsResponse | null>(null);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [teamModalTab, setTeamModalTab] = useState<'MEMBERS' | 'PROJECTS'>('MEMBERS');
@@ -500,14 +502,34 @@ export default function AdminDashboard() {
               )}
             </button>
             <button
-              onClick={() => setSiaModalOpen(true)}
+              onClick={() => {
+                setSiaModalTab('ROLE');
+                setSiaInitialChallengeSlug(null);
+                setSiaModalOpen(true);
+              }}
               className="inline-flex items-center gap-2 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-[#0B253A] px-4 py-2.5 rounded-xl shadow-sm transition-all"
             >
               <span>🤖</span>
               <span>Sia AI</span>
-              {(siaStats?.messagesToday ?? 0) > 0 && (
+              {!siaStats ? (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-700 text-white">
+                  Offline
+                </span>
+              ) : !siaStats.isEnabled ? (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-800 text-amber-100">
+                  Off
+                </span>
+              ) : !siaStats.cloudflareConfigured ? (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-800 text-amber-100">
+                  Konfig
+                </span>
+              ) : (siaStats.messagesToday ?? 0) > 0 ? (
                 <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B253A] text-emerald-300">
-                  {siaStats?.messagesToday}
+                  {siaStats.messagesToday}
+                </span>
+              ) : (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B253A] text-emerald-300">
+                  Online
                 </span>
               )}
             </button>
@@ -1748,6 +1770,12 @@ export default function AdminDashboard() {
         isOpen={challengeModalOpen}
         onClose={() => setChallengeModalOpen(false)}
         onChallengeCountChanged={() => fetchAll(true)}
+        onOpenSiaKnowledge={(slug) => {
+          setChallengeModalOpen(false);
+          setSiaModalTab('KNOWLEDGE');
+          setSiaInitialChallengeSlug(slug);
+          setSiaModalOpen(true);
+        }}
       />
 
       <ActiveInstancesModal
@@ -1793,6 +1821,8 @@ export default function AdminDashboard() {
 
       <SiaAdminModal
         isOpen={siaModalOpen}
+        initialTab={siaModalTab}
+        initialChallengeSlug={siaInitialChallengeSlug}
         onClose={() => setSiaModalOpen(false)}
         onDataChanged={() => void fetchAll(true)}
       />

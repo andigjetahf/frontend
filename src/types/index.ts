@@ -1174,10 +1174,21 @@ export interface SiaKnowledgeItem {
   updatedAt: string;
 }
 
+export interface SiaBehaviorPreset {
+  id: string;
+  label: string;
+  description: string;
+  roleTitle: string;
+  temperature: number;
+  behaviorPrompt: string;
+  rulesPrompt: string;
+}
+
 export interface SiaAdminConfigResponse {
   config: SiaConfigItem;
   cloudflareConfigured: boolean;
   recommendedModels: Array<{ id: string; label: string; recommended: boolean }>;
+  behaviorPresets?: SiaBehaviorPreset[];
   knowledgeCategories: string[];
   availableChallenges: Array<{
     slug: string;
