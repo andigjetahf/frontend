@@ -1,3 +1,4 @@
+// Canonical 5-tier difficulty ladder mirrored from core-backend/src/lib/difficulty.ts ('insane' -> Expert).
 export const DIFFICULTY_LEVELS = ['Easy', 'Medium', 'Hard', 'Expert', 'Legendary'] as const;
 
 export type DifficultyLevel = (typeof DIFFICULTY_LEVELS)[number];
@@ -39,6 +40,7 @@ export function getDifficultyBadgeStyles(difficulty?: string | null): string {
   return styles[key] ?? 'bg-slate-100 text-slate-700 border-slate-200';
 }
 
+/** Returns all challenge levels unlocked for a student at `userLevel`. */
 export function getAllowedLevelsForUser(userLevel?: string | null): DifficultyLevel[] {
   const rank = getDifficultyRank(userLevel);
   return DIFFICULTY_LEVELS.filter((lvl) => DIFFICULTY_RANK[lvl] <= rank);

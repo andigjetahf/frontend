@@ -54,6 +54,7 @@ import AttemptHistoryModal from './AttemptHistoryModal';
 import VerificationScoringModal from './VerificationScoringModal';
 import BankAdminModal from './BankAdminModal';
 import SiaAdminModal from './SiaAdminModal';
+import LessonsAdminModal from './LessonsAdminModal';
 import LeaderboardManagementModal from './LeaderboardManagementModal';
 import TeamManagementModal from './TeamManagementModal';
 import TeamStandingsPanel from './TeamStandingsPanel';
@@ -186,7 +187,10 @@ export default function AdminDashboard() {
   const [bankModalOpen, setBankModalOpen] = useState(false);
   const [bankOverview, setBankOverview] = useState<BankAdminOverviewResponse | null>(null);
   const [siaModalOpen, setSiaModalOpen] = useState(false);
+  const [siaModalTab, setSiaModalTab] = useState<'ROLE' | 'KNOWLEDGE' | 'SANDBOX' | 'STATS'>('ROLE');
+  const [siaInitialChallengeSlug, setSiaInitialChallengeSlug] = useState<string | null>(null);
   const [siaStats, setSiaStats] = useState<SiaAdminStatsResponse | null>(null);
+  const [lessonsModalOpen, setLessonsModalOpen] = useState(false);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [teamModalTab, setTeamModalTab] = useState<'MEMBERS' | 'PROJECTS'>('MEMBERS');
   const [teamOverview, setTeamOverview] = useState<AdminTeamsOverviewResponse | null>(null);
@@ -232,27 +236,79 @@ export default function AdminDashboard() {
   const pollRef = useRef<NodeJS.Timeout | null>(null);
 
   const fetchAll = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
+
+    // Formaton gabimin real të një endpoint-i (rruga + kodi HTTP + mesazhi) pa e fshehur shkakun.
+    const formatTelemetryError = (endpoint: string, reason: unknown): string => {
+      const err = reason as {
+        message?: string;
+        response?: { status?: number; statusText?: string; data?: { error?: unknown; message?: unknown } };
+      };
+      const status = err?.response?.status;
+      const statusText = err?.response?.statusText?.trim();
+      const apiMsg =
+        typeof err?.response?.data?.error === 'string'
+          ? err.response.data.error.trim()
+          : typeof err?.response?.data?.message === 'string'
+          ? err.response.data.message.trim()
+          : '';
+      const detail = apiMsg || statusText || err?.message?.trim() || 'Gabim i panjohur';
+      return status ? `${endpoint} (HTTP ${status} - ${detail})` : `${endpoint} (${detail})`;
+    };
+
     try {
-      const [ov, inst, hist, sb, proxNodes, revRes, subList, blocksRes, bankOv, siaOv, teamsRes] =
-        await Promise.all([
-          getAdminOverview(),
-          getAllInstances(),
-          getAdminInstanceHistory(),
-          getScoreboard(),
-          getProxmoxNodes(),
-          getAdminVerificationRequests('ALL'),
-          getAdminSubmissions(),
-          getAdminChallengeBlocks('ALL'),
-          getAdminBankOverview().catch(() => null),
-          getAdminSiaStats().catch(() => null),
-          getAdminTeamsOverview().catch(() => null),
-        ]);
-      setOverview(ov);
-      setInstances(inst);
+      // Izolojmë 3 thirrjet kryesore me Promise.allSettled që dështimi i njërës të mos bllokojë panelin.
+      const [
+        ovRes,
+        instRes,
+        sbRes,
+        hist,
+        proxNodes,
+        revRes,
+        subList,
+        blocksRes,
+        bankOv,
+        siaOv,
+        teamsRes,
+      ] = await Promise.all([
+        Promise.allSettled([getAdminOverview()]).then(([r]) => r),
+        Promise.allSettled([getAllInstances()]).then(([r]) => r),
+        Promise.allSettled([getScoreboard()]).then(([r]) => r),
+        getAdminInstanceHistory(),
+        getProxmoxNodes(),
+        getAdminVerificationRequests('ALL'),
+        getAdminSubmissions(),
+        getAdminChallengeBlocks('ALL'),
+        getAdminBankOverview().catch(() => null),
+        getAdminSiaStats().catch(() => null),
+        getAdminTeamsOverview().catch(() => null),
+      ]);
+
+      const failedEndpoints: string[] = [];
+
+      if (ovRes.status === 'fulfilled') {
+        setOverview(ovRes.value);
+      } else {
+        failedEndpoints.push(formatTelemetryError('/api/admin/overview', ovRes.reason));
+      }
+
+      if (instRes.status === 'fulfilled') {
+        setInstances(instRes.value);
+      } else {
+        failedEndpoints.push(formatTelemetryError('/api/admin/instances', instRes.reason));
+      }
+
+      if (sbRes.status === 'fulfilled') {
+        setScoreboard(sbRes.value);
+      } else {
+        failedEndpoints.push(formatTelemetryError('/api/admin/scoreboard', sbRes.reason));
+      }
+
+      // Pjesa tjetër e panelit përditësohet normalisht edhe nëse një nga 3 endpoint-et kryesore dështon.
       setHistoryData(hist);
-      setScoreboard(sb);
       setNodes(proxNodes);
       setReviewRequests(revRes.requests);
       setReviewCounts({
@@ -266,8 +322,18 @@ export default function AdminDashboard() {
       setBankOverview(bankOv);
       setSiaStats(siaOv);
       setTeamOverview(teamsRes);
-    } catch {
-      if (!silent) setError('Dështoi marrja e telemetrisë administrative.');
+
+      if (failedEndpoints.length > 0) {
+        if (!silent) {
+          setError(`Dështoi telemetria administrative: ${failedEndpoints.join(' | ')}`);
+        }
+      } else {
+        setError(null);
+      }
+    } catch (err: unknown) {
+      if (!silent) {
+        setError(`Dështoi telemetria administrative: ${formatTelemetryError('fetchAll', err)}`);
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -331,8 +397,11 @@ export default function AdminDashboard() {
     setError(null);
     try {
       if (reviewModal.action === 'APPROVE') {
+        const suggestedPoints = reviewModal.item.suggestedGameTheoryPoints;
         await approveVerificationRequest(reviewModal.item.id, {
           points: reviewPointsInput,
+          useGameTheory:
+            suggestedPoints !== undefined && reviewPointsInput === suggestedPoints,
           reviewerNotes: reviewNoteInput.trim() || undefined,
         });
       } else {
@@ -500,14 +569,41 @@ export default function AdminDashboard() {
               )}
             </button>
             <button
-              onClick={() => setSiaModalOpen(true)}
+              onClick={() => setLessonsModalOpen(true)}
+              className="inline-flex items-center gap-2 text-xs font-bold bg-sky-500 hover:bg-sky-400 text-[#0B253A] px-4 py-2.5 rounded-xl shadow-sm transition-all"
+            >
+              <span>📚</span>
+              <span>Mësimet</span>
+            </button>
+            <button
+              onClick={() => {
+                setSiaModalTab('ROLE');
+                setSiaInitialChallengeSlug(null);
+                setSiaModalOpen(true);
+              }}
               className="inline-flex items-center gap-2 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-[#0B253A] px-4 py-2.5 rounded-xl shadow-sm transition-all"
             >
               <span>🤖</span>
               <span>Sia AI</span>
-              {(siaStats?.messagesToday ?? 0) > 0 && (
+              {!siaStats ? (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-700 text-white">
+                  Offline
+                </span>
+              ) : !siaStats.isEnabled ? (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-800 text-amber-100">
+                  Off
+                </span>
+              ) : !siaStats.cloudflareConfigured ? (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-800 text-amber-100">
+                  Konfig
+                </span>
+              ) : (siaStats.messagesToday ?? 0) > 0 ? (
                 <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B253A] text-emerald-300">
-                  {siaStats?.messagesToday}
+                  {siaStats.messagesToday}
+                </span>
+              ) : (
+                <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#0B253A] text-emerald-300">
+                  Online
                 </span>
               )}
             </button>
@@ -596,8 +692,9 @@ export default function AdminDashboard() {
           <div>
             <strong className="font-bold">🚫 Tentativë Mashtrimi e Zbuluar:</strong>{' '}
             <span>
-              {blockedCount} sfidë/a janë bllokuar me 0 pikë (studenti dorëzoi pa hapur sfidën).
-              Vetëm administratori mund t&apos;i zhbllokojë duke aplikuar penalizim.
+              {blockedCount} sfidë/a janë vulosur si të bllokuara (0 pikë) nga sistemi Anti-Cheat
+              (Teoria e Lojërave). Njoftimet ruhen në panel dhe te Operacione · Raportime; ju
+              vendosni kur dhe nëse do t&apos;i zhbllokoni ose të hiqni pikë.
             </span>
           </div>
           <button
@@ -608,7 +705,7 @@ export default function AdminDashboard() {
             }}
             className="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white transition-colors shrink-0"
           >
-            Shiko &amp; Zhblloko →
+            Shiko &amp; Vendos →
           </button>
         </div>
       )}
@@ -741,15 +838,18 @@ export default function AdminDashboard() {
               Proxmox Datacenter (CHF1) — Kapaciteti i Nyjeve &amp; Parapërcaktimi
             </h2>
             <span className="font-mono text-xs text-slate-500 bg-white border border-slate-200 px-3 py-1 rounded-full">
-              ChallengeHoste (192.168.200.15)
+              Proxmox Orchestrator (CT 131)
             </span>
           </div>
 
           {nodes.some((n) => n.telemetryLive === false) && (
             <div className="border border-amber-300 bg-amber-50 rounded-xl px-4 py-3 text-xs text-amber-900">
               <strong className="font-bold">⚠ Vërejtje:</strong> Telemetria live e Proxmox nuk po
-              merret nga Container 119 (ChallengeHoste). Kontrollo kredencialet / rrjetin në{' '}
-              <span className="font-mono font-bold">/root/challenge-host/.env</span>:{' '}
+              merret nga Container 131 (proxmox-orchestrator). Kontrollo{' '}
+              <span className="font-mono font-bold">PROXMOX_ORCHESTRATOR_URL</span> /{' '}
+              <span className="font-mono font-bold">PROXMOX_ORCHESTRATOR_SECRET</span> në{' '}
+              <span className="font-mono font-bold">core-backend/.env</span> dhe kredencialet në{' '}
+              <span className="font-mono font-bold">proxmox-orchestrator/.env</span>:{' '}
               <span>
                 {nodes.find((n) => n.telemetryError)?.telemetryError || 'Proxmox API unreachable'}
               </span>
@@ -1368,9 +1468,15 @@ export default function AdminDashboard() {
                           <div className="font-semibold text-slate-800">
                             {req.challenge?.name || req.challengeId.slice(0, 8)}
                           </div>
-                          <span className="text-[11px] font-bold text-[#007B3D]">
-                            {req.challenge?.points ?? 500} pikë
+                          <span className="text-[11px] font-bold text-[#007B3D] block">
+                            Bazë: {req.challenge?.points ?? 500} pikë
                           </span>
+                          {req.suggestedGameTheoryPoints !== undefined &&
+                            req.status === 'PENDING' && (
+                              <span className="text-[10px] font-semibold text-[#005073] block">
+                                Teoria e Lojërave: {req.suggestedGameTheoryPoints} pts
+                              </span>
+                            )}
                         </td>
                         <td className="px-4 py-3 max-w-md">
                           <p className="text-slate-700 whitespace-pre-wrap break-words">
@@ -1502,7 +1608,10 @@ export default function AdminDashboard() {
                     </td>
                   </tr>
                 ) : (
-                  submissions.slice(0, 50).map((sub) => (
+                  submissions.slice(0, 50).map((sub) => {
+                    const bd = sub.scoreBreakdown as any;
+                    const riskScore = Number(bd?.cheatRisk?.score ?? 0);
+                    return (
                     <tr key={sub.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-3">
                         <div className="font-bold text-slate-900">
@@ -1516,9 +1625,31 @@ export default function AdminDashboard() {
                         {sub.challenge?.name || sub.challengeId.slice(0, 8)}
                       </td>
                       <td className="px-4 py-3">
-                        <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#005073] border border-sky-200">
-                          {formatVerificationMethod(sub.verificationMethod)}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#005073] border border-sky-200">
+                            {formatVerificationMethod(sub.verificationMethod)}
+                          </span>
+                          {riskScore >= 45 && (
+                            <span
+                              title={(bd?.cheatRisk?.signals || []).join(' · ')}
+                              className={clsx(
+                                'inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border',
+                                riskScore >= 70
+                                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                  : 'bg-amber-100 text-amber-800 border-amber-300'
+                              )}
+                            >
+                              ⚠ Risk {riskScore}/100
+                            </span>
+                          )}
+                        </div>
+                        {bd?.model === 'GAME_THEORY_DYNAMIC' && (
+                          <div className="text-[10px] text-slate-500 mt-0.5">
+                            {bd.isFirstSolver ? '★ I pari' : `${bd.priorSolversCount} para tij`} ·
+                            Tentativa: {Math.max(1, Number(bd.attemptsCount || 1))} · Zgjatje:{' '}
+                            {bd.extensionsCount ?? 0}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-mono text-[11px] text-slate-600 max-w-xs truncate" title={sub.notes || sub.flag}>
                         {sub.flag}
@@ -1540,7 +1671,8 @@ export default function AdminDashboard() {
                         </button>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -1748,6 +1880,12 @@ export default function AdminDashboard() {
         isOpen={challengeModalOpen}
         onClose={() => setChallengeModalOpen(false)}
         onChallengeCountChanged={() => fetchAll(true)}
+        onOpenSiaKnowledge={(slug) => {
+          setChallengeModalOpen(false);
+          setSiaModalTab('KNOWLEDGE');
+          setSiaInitialChallengeSlug(slug);
+          setSiaModalOpen(true);
+        }}
       />
 
       <ActiveInstancesModal
@@ -1793,7 +1931,15 @@ export default function AdminDashboard() {
 
       <SiaAdminModal
         isOpen={siaModalOpen}
+        initialTab={siaModalTab}
+        initialChallengeSlug={siaInitialChallengeSlug}
         onClose={() => setSiaModalOpen(false)}
+        onDataChanged={() => void fetchAll(true)}
+      />
+
+      <LessonsAdminModal
+        isOpen={lessonsModalOpen}
+        onClose={() => setLessonsModalOpen(false)}
         onDataChanged={() => void fetchAll(true)}
       />
 

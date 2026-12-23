@@ -8,7 +8,7 @@ import type {
   SiaMessageItem,
   SiaStatusResponse,
 } from '@/types';
-import { enforceSameOriginOverHttps, resolveApiBaseUrl } from './apiBaseUrl';
+import { attachApiClientInterceptors, resolveApiBaseUrl } from './apiBaseUrl';
 
 export const siaApi = axios.create({
   baseURL: resolveApiBaseUrl(process.env.NEXT_PUBLIC_BACKEND_URL),
@@ -19,19 +19,7 @@ export const siaApi = axios.create({
   timeout: 45000,
 });
 
-siaApi.interceptors.request.use(
-  (config) => {
-    enforceSameOriginOverHttps(config);
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('ctf_token');
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+attachApiClientInterceptors(siaApi, 'Shërbimi Sia AI (CT 126)');
 
 export const SIA_CATEGORY_LABELS: Record<string, string> = {
   GENERAL: 'Të Përgjithshme',
@@ -109,7 +97,12 @@ export async function updateAdminSiaConfig(
     dailyLimitPerUser: number;
     includePlatformContext: boolean;
   }>
-): Promise<{ success: boolean; message: string; config: SiaConfigItem }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  config: SiaConfigItem;
+  modelWasNormalized?: boolean;
+}> {
   const res = await siaApi.put('/api/sia/admin/config', payload);
   return res.data;
 }
@@ -126,13 +119,30 @@ export async function testAdminSiaCloudflare(model?: string): Promise<{
   return res.data;
 }
 
+export interface SiaSandboxOverrides {
+  botName?: string;
+  roleTitle?: string;
+  behaviorPrompt?: string;
+  rulesPrompt?: string;
+  cloudflareModel?: string;
+  temperature?: number;
+  maxTokens?: number;
+  includePlatformContext?: boolean;
+}
+
 export async function runAdminSiaSandboxChat(payload: {
   message: string;
   challengeSlug?: string | null;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  overrides?: SiaSandboxOverrides;
 }): Promise<{
   reply: string;
   modelUsed: string;
+  appliedParams?: {
+    model: string;
+    temperature: number;
+    maxTokens: number;
+  };
   usedKnowledge: Array<{ id: string; title: string; category: string; challengeSlug?: string | null }>;
   contextSummary: string;
 }> {
@@ -188,6 +198,17 @@ export async function updateAdminSiaKnowledge(
 
 export async function deleteAdminSiaKnowledge(id: string): Promise<void> {
   await siaApi.delete(`/api/sia/admin/knowledge/${encodeURIComponent(id)}`);
+}
+
+export async function seedAdminDefaultSiaKnowledge(): Promise<{
+  success: boolean;
+  addedCount: number;
+  skippedCount: number;
+  addedTitles: string[];
+  message: string;
+}> {
+  const res = await siaApi.post('/api/sia/admin/knowledge/seed-defaults');
+  return res.data;
 }
 
 export async function getAdminSiaStats(): Promise<SiaAdminStatsResponse> {

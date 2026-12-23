@@ -9,7 +9,7 @@ import type {
   BankTransactionItem,
   BankUserStateResponse,
 } from '@/types';
-import { enforceSameOriginOverHttps, resolveApiBaseUrl } from './apiBaseUrl';
+import { attachApiClientInterceptors, resolveApiBaseUrl } from './apiBaseUrl';
 
 export const bankApi = axios.create({
   baseURL: resolveApiBaseUrl(process.env.NEXT_PUBLIC_BACKEND_URL),
@@ -20,19 +20,7 @@ export const bankApi = axios.create({
   timeout: 20000,
 });
 
-bankApi.interceptors.request.use(
-  (config) => {
-    enforceSameOriginOverHttps(config);
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('ctf_token');
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+attachApiClientInterceptors(bankApi, 'Shërbimi Banka (CT 127)');
 
 export const COIN_LABELS_SQ: Record<BankCoinType, string> = {
   COPPER: 'Bakër',

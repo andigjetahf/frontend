@@ -12,6 +12,8 @@ interface PointAdjustmentDialogProps {
     displayName: string;
     totalPoints?: number;
     submissionPoints?: number;
+    teamPoints?: number;
+    convertedPoints?: number;
     adjustmentPoints?: number;
   } | null;
   onClose: () => void;
@@ -92,10 +94,17 @@ export default function PointAdjustmentDialog({
 
         <div className="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3 text-center">
           <div>
-            <span className="block text-[10px] text-slate-500 uppercase font-semibold">Nga Sfidat</span>
-            <span className="font-bold text-slate-800 text-sm">
-              {user.submissionPoints ?? currentTotal}
+            <span className="block text-[10px] text-slate-500 uppercase font-semibold">
+              {(user.teamPoints ?? 0) > 0 ? 'Sfidat + Ekipi' : 'Nga Sfidat'}
             </span>
+            <span className="font-bold text-slate-800 text-sm">
+              {(user.submissionPoints ?? currentTotal) + (user.teamPoints ?? 0)}
+            </span>
+            {(user.teamPoints ?? 0) > 0 && (
+              <span className="block text-[10px] text-emerald-700 font-semibold">
+                Ekip: +{user.teamPoints}
+              </span>
+            )}
           </div>
           <div>
             <span className="block text-[10px] text-slate-500 uppercase font-semibold">Rregullime</span>
@@ -117,6 +126,11 @@ export default function PointAdjustmentDialog({
           <div>
             <span className="block text-[10px] text-slate-500 uppercase font-semibold">Totali Aktual</span>
             <span className="font-extrabold text-[#007B3D] text-sm">{currentTotal} pts</span>
+            {(user.convertedPoints ?? 0) > 0 && (
+              <span className="block text-[10px] text-slate-500">
+                Konv: -{user.convertedPoints}
+              </span>
+            )}
           </div>
         </div>
 

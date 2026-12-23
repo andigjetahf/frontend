@@ -134,6 +134,16 @@ export interface GameTheoryScoreBreakdown {
   competitionFactor: number;
   attemptFactor: number;
   timeFactor: number;
+  wrongFlagAttempts?: number;
+  guessFactor?: number;
+  activeLabSeconds?: number;
+  integrityFactor?: number;
+  cheatRisk?: {
+    score: number;
+    level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+    signals: string[];
+  } | null;
+  adminOverridePoints?: number | null;
   combinedMultiplier: number;
   awardedPoints: number;
   summary: string;
@@ -241,6 +251,11 @@ export interface Challenge {
   manualInstructions?: string | null;
   isSolved?: boolean;
   isBlocked?: boolean;
+  isLockedByLesson?: boolean;
+  requiredLessonId?: string | null;
+  requiredLessonTitle?: string | null;
+  lessonProgressPercent?: number | null;
+  lessonRewardAwarded?: boolean;
   accessStatus?: 'NORMAL' | 'BLOCKED';
   penaltyPoints?: number;
   effectiveBasePoints?: number;
@@ -955,6 +970,7 @@ export interface MaintenanceStatus {
   maintenanceUpdatedBy?: string | null;
   maintenanceUpdatedAt?: string | null;
   updatedAt?: string | null;
+  serviceUnavailable?: boolean;
 }
 
 export interface TesterUserItem {
@@ -1059,6 +1075,7 @@ export interface PlatformBackupSnapshotInfo {
   exportedBy: string | null;
   bankIncluded: boolean;
   siaIncluded?: boolean;
+  lessonsIncluded?: boolean;
   counts: Record<string, number>;
 }
 
@@ -1078,6 +1095,11 @@ export interface PlatformRestoreResult {
   siaRequested?: boolean;
   siaRestored?: boolean;
   siaError?: string | null;
+  lessonsIncludedInBackup?: boolean;
+  willRestoreLessons?: boolean;
+  lessonsRequested?: boolean;
+  lessonsRestored?: boolean;
+  lessonsError?: string | null;
   safetyBackupFile?: string | null;
   incomingCounts: Record<string, number>;
   currentCounts?: Record<string, number>;
@@ -1174,10 +1196,21 @@ export interface SiaKnowledgeItem {
   updatedAt: string;
 }
 
+export interface SiaBehaviorPreset {
+  id: string;
+  label: string;
+  description: string;
+  roleTitle: string;
+  temperature: number;
+  behaviorPrompt: string;
+  rulesPrompt: string;
+}
+
 export interface SiaAdminConfigResponse {
   config: SiaConfigItem;
   cloudflareConfigured: boolean;
   recommendedModels: Array<{ id: string; label: string; recommended: boolean }>;
+  behaviorPresets?: SiaBehaviorPreset[];
   knowledgeCategories: string[];
   availableChallenges: Array<{
     slug: string;

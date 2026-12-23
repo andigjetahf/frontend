@@ -1,6 +1,24 @@
 import type { ChallengeLink } from '@/types';
 
 /**
+ * Validates that a URL is strictly http:// or https:// using the standard URL parser.
+ */
+export function safeHttpUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Filters a challenge's links array to valid http(s) links safe to render in the UI.
  */
 export function getSafeChallengeLinks(links?: ChallengeLink[] | null): ChallengeLink[] {
@@ -8,12 +26,12 @@ export function getSafeChallengeLinks(links?: ChallengeLink[] | null): Challenge
   const valid: ChallengeLink[] = [];
   for (const item of links) {
     if (!item || typeof item !== 'object') continue;
-    const url = typeof item.url === 'string' ? item.url.trim() : '';
+    const safeUrl = safeHttpUrl(item.url);
+    if (!safeUrl) continue;
     const label = typeof item.label === 'string' ? item.label.trim() : '';
-    if (!url || !/^https?:\/\//i.test(url)) continue;
     valid.push({
-      label: label || url,
-      url,
+      label: label || safeUrl,
+      url: safeUrl,
     });
   }
   return valid;

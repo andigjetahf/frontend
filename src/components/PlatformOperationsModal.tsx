@@ -110,6 +110,7 @@ export default function PlatformOperationsModal({
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace_all'>('merge');
   const [restoreBank, setRestoreBank] = useState(true);
   const [restoreSia, setRestoreSia] = useState(true);
+  const [restoreLessons, setRestoreLessons] = useState(true);
   const [restorePreview, setRestorePreview] = useState<PlatformRestoreResult | null>(null);
 
   const loadAllData = useCallback(async () => {
@@ -337,6 +338,7 @@ export default function PlatformOperationsModal({
         dryRun,
         restoreBank,
         restoreSia,
+        restoreLessons,
       });
 
       if (dryRun) {
@@ -758,6 +760,12 @@ export default function PlatformOperationsModal({
                                   >
                                     {stMeta.label}
                                   </span>
+                                  {/* System anti-cheat violation alerts are stored with an ANTICHEAT: pageContext tag */}
+                                  {r.pageContext?.startsWith('ANTICHEAT:') && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
+                                      🤖 Anti-Cheat Automatik
+                                    </span>
+                                  )}
                                   {r.challenge && (
                                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
                                       Sfida: {r.challenge.name}
@@ -1072,6 +1080,7 @@ export default function PlatformOperationsModal({
                                   · {s.counts.users ?? 0} përd. · {s.counts.challenges ?? 0} sfida
                                   {s.bankIncluded ? ' · +Banka' : ''}
                                   {s.siaIncluded ? ' · +Sia' : ''}
+                                  {s.lessonsIncluded ? ' · +Mësime' : ''}
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
@@ -1213,6 +1222,14 @@ export default function PlatformOperationsModal({
                             onChange={(e) => setRestoreSia(e.target.checked)}
                           />
                           <span>Rikthe edhe databazën e Sia AI</span>
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={restoreLessons}
+                            onChange={(e) => setRestoreLessons(e.target.checked)}
+                          />
+                          <span>Rikthe edhe databazën e Mësimeve (CT 106)</span>
                         </label>
                       </div>
                     </div>

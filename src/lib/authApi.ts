@@ -22,8 +22,19 @@ export async function login(username: string, password: string): Promise<AuthRes
     });
     return response.data;
   } catch (error) {
-    if (axios.isAxiosError(error) && error.response?.data) {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.data &&
+      typeof error.response.data === 'object' &&
+      'status' in error.response.data
+    ) {
       return error.response.data as AuthResponse;
+    }
+    if (axios.isAxiosError(error) && error.response && error.response.status >= 500) {
+      return {
+        status: 'SERVICE_ERROR',
+        message: `Shërbimi i autentikimit (CT 116) ktheu gabim HTTP ${error.response.status}. Kontrolloni nëse auth-service dhe backend-i janë duke punuar.`,
+      };
     }
     return {
       status: 'SERVICE_ERROR',
@@ -43,8 +54,19 @@ export async function changePassword(
     );
     return response.data;
   } catch (error) {
-    if (axios.isAxiosError(error) && error.response?.data) {
-      return { success: false, message: error.response.data.message || 'Password change failed.' };
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.data &&
+      typeof error.response.data === 'object' &&
+      typeof (error.response.data as any).message === 'string'
+    ) {
+      return { success: false, message: (error.response.data as any).message };
+    }
+    if (axios.isAxiosError(error) && error.response && error.response.status >= 500) {
+      return {
+        success: false,
+        message: `Shërbimi i autentikimit (CT 116) ktheu gabim HTTP ${error.response.status}. Kontrolloni nëse auth-service dhe AD janë duke punuar.`,
+      };
     }
     return { success: false, message: 'Service unavailable. Please try again.' };
   }

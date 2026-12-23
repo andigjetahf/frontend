@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import type { AdminUser, TeamType } from '@/types';
+import type { AdminUser, ProxmoxNode, TeamType } from '@/types';
 import {
   getAdminUsers,
   updateAdminUser,
   rebalanceAdminUsers,
   deleteAdminUser,
   assignUserToTeam,
+  getProxmoxNodes,
 } from '@/lib/backendApi';
 import { TEAM_ORDER, TEAM_META } from '@/lib/teamMeta';
 import {
@@ -43,6 +44,12 @@ export default function UserManagementModal({
   onUserCountChanged,
 }: UserManagementModalProps) {
   const [users, setUsers] = useState<AdminUser[]>([]);
+  // Fallback cluster list shown only if CT 131 live node telemetry fails; overwritten dynamically on open
+  const [liveNodes, setLiveNodes] = useState<ProxmoxNode[]>([
+    { id: 'pms1', name: 'pms1 (online)', status: 'online' },
+    { id: 'pms2', name: 'pms2 (online)', status: 'online' },
+    { id: 'pms3', name: 'pms3 (online)', status: 'online' },
+  ]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -62,8 +69,14 @@ export default function UserManagementModal({
     setLoading(true);
     setError(null);
     try {
-      const data = await getAdminUsers();
+      const [data, nodesData] = await Promise.all([
+        getAdminUsers(),
+        getProxmoxNodes().catch(() => []),
+      ]);
       setUsers(data);
+      if (nodesData && nodesData.length > 0) {
+        setLiveNodes(nodesData);
+      }
     } catch (err: any) {
       setError(err?.response?.data?.error || 'Dështoi ngarkimi i listës së përdoruesve.');
     } finally {
@@ -185,7 +198,9 @@ export default function UserManagementModal({
               <h2 className="text-lg font-bold">Drejtoriumi i Përdoruesve &amp; Parapërcaktimi Proxmox</h2>
               <p className="text-xs text-slate-300">
                 Përdoruesit sinkronizohen automatikisht vetëm nga Active Directory (LDAP) dhe
-                marrin nyjen optimale (pms1 / pms2 / pms3)
+                marrin nyjen optimale (
+                {liveNodes.length > 0 ? liveNodes.map((n) => n.id).join(' / ') : 'klasteri Proxmox'}
+                )
               </p>
             </div>
           </div>
@@ -420,9 +435,18 @@ export default function UserManagementModal({
                               className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-[11px] text-[#005073] font-semibold focus:border-[#007B3D]"
                             >
                               <option value="AUTO">AUTO (Best Node)</option>
-                              <option value="pms1">pms1 (Pinned)</option>
-                              <option value="pms2">pms2 (Pinned)</option>
-                              <option value="pms3">pms3 (Pinned)</option>
+                              {liveNodes.map((n) => (
+                                <option key={n.id} value={n.id}>
+                                  {n.id} ({n.status === 'offline' ? 'Offline' : 'Pinned'})
+                                </option>
+                              ))}
+                              {u.preferredNode &&
+                                u.preferredNode !== 'AUTO' &&
+                                !liveNodes.some((n) => n.id === u.preferredNode) && (
+                                  <option value={u.preferredNode}>
+                                    {u.preferredNode} (Pinned)
+                                  </option>
+                                )}
                             </select>
                             {u.assignedNode && (
                               <span className="font-mono px-2 py-0.5 rounded-md text-[10px] bg-emerald-50 border border-emerald-200 text-[#007B3D] font-bold">
@@ -498,7 +522,10 @@ export default function UserManagementModal({
           <span>
             Shfaqur: {filteredUsers.length} nga {users.length} përdorues gjithsej
           </span>
-          <span>Autentikim 100% LDAP (Active Directory) · Parapërcaktim pms1 / pms2 / pms3</span>
+          <span>
+            Autentikim 100% LDAP (Active Directory) · Klasteri:{' '}
+            {liveNodes.length > 0 ? liveNodes.map((n) => n.id).join(' / ') : 'Proxmox VE'}
+          </span>
         </div>
       </div>
 

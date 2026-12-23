@@ -7,7 +7,6 @@ import type {
   Instance,
   InstanceHistoryItem,
   NotificationItem,
-  PlacementRecommendation,
   ScoreboardEntry,
   SiaStatusResponse,
   TeamStandingsItem,
@@ -22,7 +21,6 @@ import {
   getMyInstanceStatus,
   getMyNotifications,
   getMyTeamState,
-  getPlacementRecommendation,
   getTeamScoreboard,
   getUserScoreboard,
   markNotificationRead,
@@ -40,6 +38,7 @@ import {
 import { getSafeChallengeLinks } from '@/lib/challengeLinks';
 import { getMyBankState } from '@/lib/bankApi';
 import { getMySiaStatus } from '@/lib/siaApi';
+import { getStudentLessons, type LessonItem } from '@/lib/lessonsApi';
 import {
   formatDateTimeShort,
   formatDurationSeconds,
@@ -63,6 +62,7 @@ import ChallengeVerificationBox from './ChallengeVerificationBox';
 import Scoreboard from './Scoreboard';
 import BankUserModal from './BankUserModal';
 import SiaUserModal from './SiaUserModal';
+import LessonsTab from './LessonsTab';
 import TeamStandingsPanel from './TeamStandingsPanel';
 import StudentUpdatesAndReportModal from './StudentUpdatesAndReportModal';
 import clsx from 'clsx';
@@ -100,20 +100,27 @@ function DifficultyBadge({ difficulty }: { difficulty: string }) {
 
 function getCategoryAccent(category: string): string {
   const lower = category.toLowerCase();
+  if (lower.includes('xss')) return 'from-[#D97706] to-[#F59E0B]';
+  if (lower.includes('misconfig') || lower.includes('sensitive')) {
+    return 'from-[#B91C1C] to-[#EF4444]';
+  }
+  if (lower.includes('validation') || lower.includes('redirect')) {
+    return 'from-[#6D28D9] to-[#8B5CF6]';
+  }
   if (lower.includes('network')) return 'from-[#005073] to-[#049FD9]';
   if (lower.includes('privilege')) return 'from-[#0B253A] to-[#007B3D]';
   if (lower.includes('reverse') || lower.includes('crypto')) return 'from-[#1E293B] to-[#4F46E5]';
+  if (lower.includes('misc')) return 'from-[#0F766E] to-[#14B8A6]';
   return 'from-[#007B3D] to-[#1D9A58]';
 }
 
 export default function UserDashboard() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isTester } = useAuth();
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [instance, setInstance] = useState<Instance | null>(null);
   const [history, setHistory] = useState<InstanceHistoryItem[]>([]);
   const [totalAttempts, setTotalAttempts] = useState(0);
   const [attemptsByChallenge, setAttemptsByChallenge] = useState<Record<string, number>>({});
-  const [placement, setPlacement] = useState<PlacementRecommendation | null>(null);
   const [userLevel, setUserLevel] = useState<string>('Easy');
   const [myTotalPoints, setMyTotalPoints] = useState(0);
   const [myHistoricalPoints, setMyHistoricalPoints] = useState(0);
@@ -126,9 +133,15 @@ export default function UserDashboard() {
   const [bankModalOpen, setBankModalOpen] = useState(false);
   const [siaStatus, setSiaStatus] = useState<SiaStatusResponse | null>(null);
   const [siaModalOpen, setSiaModalOpen] = useState(false);
+  const [siaInitialSlug, setSiaInitialSlug] = useState<string | null>(null);
   const [teamState, setTeamState] = useState<UserTeamStateResponse | null>(null);
   const [teamStandings, setTeamStandings] = useState<TeamStandingsItem[]>([]);
-  const [activeStudentTab, setActiveStudentTab] = useState<'LABS' | 'TEAM'>('LABS');
+  const [lessons, setLessons] = useState<LessonItem[]>([]);
+  const [lessonsLoading, setLessonsLoading] = useState(true);
+  const [lessonsError, setLessonsError] = useState<string | null>(null);
+  // Tab-i "Mësimet" (CT 106) është i pari dhe aktiv si parazgjedhje para "Sfidat & Laboratorët".
+  const [activeStudentTab, setActiveStudentTab] = useState<'LESSONS' | 'LABS' | 'TEAM'>('LESSONS');
+  const appliedChallengeQueryRef = useRef(false);
   const [pdfTitle, setPdfTitle] = useState('');
   const [pdfDesc, setPdfDesc] = useState('');
   const [pdfChallengeId, setPdfChallengeId] = useState('');
@@ -154,21 +167,48 @@ export default function UserDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [selectedChallenge, setSelectedChallenge] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [teamScopeFilter, setTeamScopeFilter] = useState<'ALL' | 'MY_TEAM' | 'PUBLIC'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedDescIds, setExpandedDescIds] = useState<Record<string, boolean>>({});
   const [showAllHistory, setShowAllHistory] = useState(false);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
+  const handleSiaStatusLoaded = useCallback((st: SiaStatusResponse) => {
+    setSiaStatus(st);
+  }, []);
+
+  const openSiaModal = useCallback((challengeSlug?: string | null) => {
+    setSiaInitialSlug(challengeSlug ?? null);
+    setSiaModalOpen(true);
+  }, []);
+
+  const fetchLessons = useCallback(async (silent = false) => {
+    if (!silent) setLessonsLoading(true);
+    try {
+      const res = await getStudentLessons();
+      setLessons(Array.isArray(res?.lessons) ? res.lessons : []);
+      setLessonsError(null);
+    } catch (err: any) {
+      if (!silent) {
+        setLessonsError(
+          err?.response?.data?.error ||
+            'Shërbimi i Mësimeve (CT 106) nuk është i arritshëm për momentin.'
+        );
+      }
+    } finally {
+      if (!silent) setLessonsLoading(false);
+    }
+  }, []);
+
   const fetchData = useCallback(async (silent = false) => {
     if (!silent) setLoadingData(true);
     if (!silent) setError(null);
     try {
-      const [cList, instStatus, rec, meProfile, histRes, sbList, bankRes, siaRes, teamRes, teamSb, notifRes] =
+      const [cList, instStatus, meProfile, histRes, sbList, bankRes, siaRes, teamRes, teamSb, notifRes] =
         await Promise.all([
           getChallenges(),
           getMyInstanceStatus(),
-          getPlacementRecommendation(),
           getMe().catch(() => null),
           getMyInstanceHistory(),
           getUserScoreboard(),
@@ -180,7 +220,6 @@ export default function UserDashboard() {
         ]);
       setChallenges(cList);
       setInstance(instStatus.instance);
-      setPlacement(rec);
       setBankState(bankRes);
       setSiaStatus(siaRes);
       setTeamState(teamRes);
@@ -223,7 +262,45 @@ export default function UserDashboard() {
 
   useEffect(() => {
     fetchData();
-  }, [fetchData]);
+    void fetchLessons(false);
+  }, [fetchData, fetchLessons]);
+
+  // Lexon parametrat opsionalë të URL-së kur kthehet nga faqja /lessons/[id]
+  // (p.sh. /dashboard?tab=LABS&category=XSS ose /dashboard?sia=jwt-casino-red).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get('tab')?.toUpperCase();
+    if (tabParam === 'LABS' || tabParam === 'TEAM' || tabParam === 'LESSONS') {
+      setActiveStudentTab(tabParam);
+    }
+    const catParam = params.get('category');
+    if (catParam) {
+      setCategoryFilter(catParam);
+    }
+    const siaParam = params.get('sia');
+    if (siaParam) {
+      openSiaModal(siaParam === 'open' ? null : siaParam);
+    }
+  }, [openSiaModal]);
+
+  // Kur hapet /dashboard?tab=LABS&challenge=<slug>, e fokuson sfidën vetëm një herë pas ngarkimit.
+  useEffect(() => {
+    if (appliedChallengeQueryRef.current || typeof window === 'undefined' || challenges.length === 0) {
+      return;
+    }
+    const chSlug = new URLSearchParams(window.location.search).get('challenge');
+    if (!chSlug) {
+      appliedChallengeQueryRef.current = true;
+      return;
+    }
+    const matched = challenges.find((c) => c.slug === chSlug);
+    if (matched) {
+      appliedChallengeQueryRef.current = true;
+      setSelectedChallenge(matched.id);
+      setSearchQuery(matched.name);
+    }
+  }, [challenges]);
 
   useEffect(() => {
     const intervalMs =
@@ -233,6 +310,25 @@ export default function UserDashboard() {
       if (pollRef.current) clearInterval(pollRef.current);
     };
   }, [fetchData, instance?.status]);
+
+  // Rifreskon sfidat, pikët dhe progresin e mësimeve kur studenti rikthehet në këtë tab.
+  useEffect(() => {
+    const handleFocus = () => {
+      void fetchData(true);
+      void fetchLessons(true);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        handleFocus();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [fetchData, fetchLessons]);
 
   const handleStart = async (challengeId: string) => {
     setStarting(true);
@@ -364,17 +460,42 @@ export default function UserDashboard() {
 
   const allowedLevels = useMemo(() => getAllowedLevelsForUser(userLevel), [userLevel]);
 
+  // Mirror backend difficulty gating and 3-group sorting in UI:
+  // 0 = Të pazgjidhurat & të hapura në fillim
+  // 1 = Të mbyllurat nga mësimi ose të bllokuarat në mes
+  // 2 = Të zgjidhurat në fund
   const safeChallenges = useMemo(() => {
     if (!Array.isArray(challenges)) return [];
     const maxRank = getDifficultyRank(userLevel);
+    const groupOf = (c: Challenge) => {
+      if (c.isSolved) return 2;
+      if (c.isBlocked || (!isAdmin && !isTester && c.isLockedByLesson)) return 1;
+      return 0;
+    };
     return challenges
       .filter((c) => {
         if (c.isEnabled === false) return false;
-        if (!isAdmin && getDifficultyRank(c.difficulty) > maxRank) return false;
+        if (!isAdmin && !isTester && getDifficultyRank(c.difficulty) > maxRank) return false;
         return true;
       })
-      .sort((a, b) => getDifficultyRank(a.difficulty) - getDifficultyRank(b.difficulty));
-  }, [challenges, userLevel, isAdmin]);
+      .sort((a, b) => {
+        const groupDiff = groupOf(a) - groupOf(b);
+        if (groupDiff !== 0) return groupDiff;
+        const catDiff = (a.category || '').localeCompare(b.category || '');
+        if (catDiff !== 0) return catDiff;
+        const rankDiff = getDifficultyRank(a.difficulty) - getDifficultyRank(b.difficulty);
+        if (rankDiff !== 0) return rankDiff;
+        return (a.name || '').localeCompare(b.name || '', undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      });
+  }, [challenges, userLevel, isAdmin, isTester]);
+
+  const hasTeamScopedChallenges = useMemo(
+    () => safeChallenges.some((c) => Boolean(c.targetTeam)),
+    [safeChallenges]
+  );
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -388,16 +509,20 @@ export default function UserDashboard() {
     const q = searchQuery.trim().toLowerCase();
     return safeChallenges.filter((ch) => {
       const catMatch = categoryFilter === 'ALL' || ch.category === categoryFilter;
+      const teamMatch =
+        teamScopeFilter === 'ALL' ||
+        (teamScopeFilter === 'MY_TEAM' ? Boolean(ch.targetTeam) : !ch.targetTeam);
       const textMatch =
         !q ||
         ch.name.toLowerCase().includes(q) ||
         ch.description.toLowerCase().includes(q) ||
         ch.category.toLowerCase().includes(q) ||
+        (ch.targetTeam && ch.targetTeam.toLowerCase().includes(q)) ||
         getSafeChallengeLinks(ch.links).some((l) => l.label.toLowerCase().includes(q)) ||
         ch.difficulty.toLowerCase().includes(q);
-      return catMatch && textMatch;
+      return catMatch && teamMatch && textMatch;
     });
-  }, [safeChallenges, categoryFilter, searchQuery]);
+  }, [safeChallenges, categoryFilter, teamScopeFilter, searchQuery]);
 
   if (loadingData) {
     return (
@@ -492,6 +617,8 @@ export default function UserDashboard() {
                 <span className="text-[10px] text-slate-300 block mt-0.5 truncate">
                   {isAdmin
                     ? 'Akses i plotë'
+                    : isTester
+                    ? 'CTFTester · Akses Testues'
                     : allowedLevels.length === 1
                     ? 'Vetëm Easy'
                     : `Hapen: ${allowedLevels[0]}–${allowedLevels[allowedLevels.length - 1]}`}
@@ -558,7 +685,7 @@ export default function UserDashboard() {
 
               <button
                 type="button"
-                onClick={() => setSiaModalOpen(true)}
+                onClick={() => openSiaModal(null)}
                 className="sm:col-span-3 text-left bg-white/10 hover:bg-white/15 backdrop-blur border border-white/20 hover:border-[#38BDF8]/60 rounded-xl px-3.5 py-2.5 transition-all group"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -572,12 +699,27 @@ export default function UserDashboard() {
                 </div>
                 <div className="mt-1 text-[11px] text-slate-200 flex items-center justify-between gap-2">
                   <span className="truncate">Asistente AI</span>
-                  <span className="font-mono text-[10px] font-bold text-emerald-300 shrink-0">
-                    {siaStatus
-                      ? siaStatus.isUnlimitedRole
-                        ? 'Admin'
-                        : `${siaStatus.remainingToday}/${siaStatus.dailyLimit} sot`
-                      : '10/10 sot'}
+                  <span
+                    className={clsx(
+                      'font-mono text-[10px] font-bold shrink-0',
+                      !siaStatus
+                        ? 'text-rose-300'
+                        : !siaStatus.isEnabled || !siaStatus.cloudflareConfigured
+                        ? 'text-amber-300'
+                        : !siaStatus.isUnlimitedRole && siaStatus.remainingToday <= 0
+                        ? 'text-rose-300'
+                        : 'text-emerald-300'
+                    )}
+                  >
+                    {!siaStatus
+                      ? 'Offline'
+                      : !siaStatus.isEnabled
+                      ? 'Çaktivizuar'
+                      : !siaStatus.cloudflareConfigured
+                      ? 'Pa konfiguruar'
+                      : siaStatus.isUnlimitedRole
+                      ? 'Admin · Online'
+                      : `${siaStatus.remainingToday}/${siaStatus.dailyLimit} sot`}
                   </span>
                 </div>
               </button>
@@ -735,6 +877,29 @@ export default function UserDashboard() {
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setActiveStudentTab('LESSONS')}
+            className={clsx(
+              'inline-flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-xl transition-colors',
+              activeStudentTab === 'LESSONS'
+                ? 'bg-[#0B253A] text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            )}
+          >
+            <span>📚 Mësimet</span>
+            <span
+              className={clsx(
+                'text-[10px] font-mono px-2 py-0.5 rounded-full',
+                activeStudentTab === 'LESSONS'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-100 text-slate-600'
+              )}
+            >
+              {lessons.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveStudentTab('LABS')}
             className={clsx(
               'inline-flex items-center gap-2 text-xs font-bold px-4 py-2 rounded-xl transition-colors',
@@ -818,6 +983,47 @@ export default function UserDashboard() {
       </div>
 
       {/* Active instance section */}
+      {activeStudentTab === 'LESSONS' && (
+        <LessonsTab
+          lessons={lessons}
+          isLoading={lessonsLoading}
+          error={lessonsError}
+          onLessonUpdated={(lessonId, isCompleted, progress) =>
+            setLessons((prev) =>
+              prev.map((l) =>
+                l.id === lessonId
+                  ? {
+                      ...l,
+                      isCompleted,
+                      ...(progress
+                        ? {
+                            progressPercent: progress.progressPercent,
+                            isUnlocked: progress.isUnlocked,
+                            curriculumRead: progress.curriculumRead,
+                            wikiRead: progress.wikiRead,
+                            tutorialRead: progress.tutorialRead,
+                            rewardAwarded: progress.rewardAwarded,
+                            rewardedAt: progress.rewardedAt,
+                            sections: progress.sections,
+                          }
+                        : {}),
+                    }
+                  : l
+              )
+            )
+          }
+          onGoToChallenges={(cat, challengeSlug) => {
+            if (cat) setCategoryFilter(cat);
+            if (challengeSlug) {
+              const matched = challenges.find((c) => c.slug === challengeSlug);
+              if (matched) setSelectedChallenge(matched.id);
+            }
+            setActiveStudentTab('LABS');
+          }}
+          onRetry={() => void fetchLessons(false)}
+        />
+      )}
+
       {activeStudentTab === 'LABS' &&
         (hasActiveInstance && instance ? (
         <section className="space-y-4">
@@ -849,9 +1055,19 @@ export default function UserDashboard() {
                   </div>
                 </div>
 
-                <span className="font-mono text-xs font-bold text-[#005073] bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-lg self-start sm:self-center">
-                  Sesioni #{instance.attemptNumber ?? 1}
-                </span>
+                <div className="flex items-center gap-2 self-start sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => openSiaModal(instance.challenge?.slug ?? null)}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-[#049FD9] hover:bg-[#0284C7] text-white transition-colors"
+                  >
+                    <span>🤖</span>
+                    <span>Pyet Sia-n</span>
+                  </button>
+                  <span className="font-mono text-xs font-bold text-[#005073] bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-lg">
+                    Sesioni #{instance.attemptNumber ?? 1}
+                  </span>
+                </div>
               </div>
 
               {/* NetAcad Visual 6-Step Progress Stepper */}
@@ -933,6 +1149,7 @@ export default function UserDashboard() {
               onStop={handleStop}
               onExtend={handleExtend}
               onVerified={() => fetchData(true)}
+              onAskSia={() => openSiaModal(instance.challenge?.slug ?? null)}
               stopping={stopping}
               extending={extending}
             />
@@ -971,23 +1188,53 @@ export default function UserDashboard() {
             </div>
           </div>
 
-          {/* Category filter pills */}
-          {categories.length > 2 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setCategoryFilter(cat)}
-                  className={clsx(
-                    'text-xs font-semibold px-3.5 py-1.5 rounded-full border transition-all',
-                    categoryFilter === cat
-                      ? 'bg-[#0B253A] text-white border-[#0B253A] shadow-sm'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
-                  )}
-                >
-                  {cat === 'ALL' ? 'Të Gjitha Kategoritë' : cat}
-                </button>
-              ))}
+          {/* Category & Team Scope filter pills */}
+          {(categories.length > 2 || hasTeamScopedChallenges) && (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              {categories.length > 2 && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  {categories.map((cat) => (
+                    <button
+                      key={cat}
+                      onClick={() => setCategoryFilter(cat)}
+                      className={clsx(
+                        'text-xs font-semibold px-3.5 py-1.5 rounded-full border transition-all',
+                        categoryFilter === cat
+                          ? 'bg-[#0B253A] text-white border-[#0B253A] shadow-sm'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
+                      )}
+                    >
+                      {cat === 'ALL' ? 'Të Gjitha Kategoritë' : cat}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {hasTeamScopedChallenges && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      { key: 'ALL', label: 'Të Gjitha' },
+                      { key: 'MY_TEAM', label: 'Vetëm Ekipi Im' },
+                      { key: 'PUBLIC', label: 'Publike' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setTeamScopeFilter(opt.key)}
+                      className={clsx(
+                        'text-xs font-semibold px-3 py-1.5 rounded-full border transition-all',
+                        teamScopeFilter === opt.key
+                          ? 'bg-[#005073] text-white border-[#005073] shadow-sm'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1042,6 +1289,10 @@ export default function UserDashboard() {
                           ) : ch.isSolved ? (
                             <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#007B3D] border border-emerald-300">
                               ✓ E Zgjidhur (+{ch.earnedPoints ?? ch.points})
+                            </span>
+                          ) : !isAdmin && !isTester && ch.isLockedByLesson ? (
+                            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                              🔒 Kërkon mësim ({ch.lessonProgressPercent ?? 0}% / &gt;75%)
                             </span>
                           ) : ch.reviewRequest?.status === 'PENDING' ? (
                             <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
@@ -1147,50 +1398,72 @@ export default function UserDashboard() {
                       {/* Launch + Verification buttons */}
                       {(() => {
                         const isBlocked = Boolean(ch.isBlocked);
+                        const isLockedByLesson = Boolean(
+                          !isAdmin && !isTester && !ch.isSolved && ch.isLockedByLesson
+                        );
                         const isSealed = Boolean(
                           ch.isSealed || ch.isSolved || isBlocked || ch.reviewRequest?.status === 'PENDING'
                         );
                         return (
                           <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => !isSealed && handleStart(ch.id)}
-                              disabled={starting || isSealed}
-                              className={clsx(
-                                'flex-1 font-semibold text-xs py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2',
-                                isBlocked
-                                  ? 'bg-rose-50 text-rose-700 border border-rose-200 cursor-not-allowed'
-                                  : isSealed
-                                  ? 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
-                                  : starting && selectedChallenge === ch.id
-                                  ? 'bg-[#0B253A] text-white cursor-wait'
-                                  : starting
-                                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                  : 'bg-[#007B3D] hover:bg-[#006632] text-white shadow-sm'
-                              )}
-                            >
-                              {isBlocked ? (
-                                <span>🚫 E Bllokuar (0 pikë)</span>
-                              ) : isSealed ? (
-                                <span>
-                                  {ch.isSolved
-                                    ? '🔒 E Vulosur · E Kryer'
-                                    : '🔒 E Vulosur · Në Pritje'}
-                                </span>
-                              ) : starting && selectedChallenge === ch.id ? (
-                                <>
-                                  <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                  <span>Po niset në Proxmox...</span>
-                                </>
-                              ) : (
-                                <span>Fillo Laboratorin →</span>
-                              )}
-                            </button>
+                            {isLockedByLesson && ch.requiredLessonId ? (
+                              <a
+                                href={`/lessons/${ch.requiredLessonId}`}
+                                className="flex-1 font-bold text-xs py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all flex items-center justify-center gap-1.5"
+                                title={
+                                  ch.requiredLessonTitle
+                                    ? `Përfundo >75% të mësimit: ${ch.requiredLessonTitle}`
+                                    : 'Përfundo >75% të mësimit për të hapur sfidën'
+                                }
+                              >
+                                <span>📚 Shko te Mësimi ({ch.lessonProgressPercent ?? 0}%) →</span>
+                              </a>
+                            ) : (
+                              <button
+                                onClick={() => !isSealed && handleStart(ch.id)}
+                                disabled={starting || isSealed}
+                                className={clsx(
+                                  'flex-1 font-semibold text-xs py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-2',
+                                  isBlocked
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200 cursor-not-allowed'
+                                    : isSealed
+                                    ? 'bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed'
+                                    : starting && selectedChallenge === ch.id
+                                    ? 'bg-[#0B253A] text-white cursor-wait'
+                                    : starting
+                                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                                    : 'bg-[#007B3D] hover:bg-[#006632] text-white shadow-sm'
+                                )}
+                              >
+                                {isBlocked ? (
+                                  <span>🚫 E Bllokuar (0 pikë)</span>
+                                ) : isSealed ? (
+                                  <span>
+                                    {ch.isSolved
+                                      ? '🔒 E Vulosur · E Kryer'
+                                      : '🔒 E Vulosur · Në Pritje'}
+                                  </span>
+                                ) : starting && selectedChallenge === ch.id ? (
+                                  <>
+                                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                    <span>
+                                      {ch.runtimeType === 'DOCKER'
+                                        ? 'Po niset laboratori...'
+                                        : 'Po niset në Proxmox...'}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span>Fillo Laboratorin →</span>
+                                )}
+                              </button>
+                            )}
 
-                            {(isBlocked ||
-                              ch.isSolved ||
-                              !ch.verificationType ||
-                              ch.verificationType === 'FLAG' ||
-                              ch.verificationType === 'MANUAL') && (
+                            {!isLockedByLesson &&
+                              (isBlocked ||
+                                ch.isSolved ||
+                                !ch.verificationType ||
+                                ch.verificationType === 'FLAG' ||
+                                ch.verificationType === 'MANUAL') && (
                               <button
                                 type="button"
                                 onClick={() => setVerifyModalChallengeId(ch.id)}
@@ -1218,6 +1491,14 @@ export default function UserDashboard() {
                                   : 'Dorëzo Flag'}
                               </button>
                             )}
+                            <button
+                              type="button"
+                              title="Pyet asistenten Sia AI për këtë sfidë"
+                              onClick={() => openSiaModal(ch.slug)}
+                              className="font-semibold text-xs py-2.5 px-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-[#007B3D] hover:bg-[#007B3D] hover:text-white transition-colors whitespace-nowrap"
+                            >
+                              🤖 Sia
+                            </button>
                           </div>
                         );
                       })()}
@@ -1702,16 +1983,35 @@ export default function UserDashboard() {
                 <div>
                   <h3 className="text-base font-bold text-slate-900">{modalCh.name}</h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {modalCh.category} · {modalCh.difficulty} · {modalCh.points} pikë
+                    {modalCh.category} · {modalCh.difficulty} ·{' '}
+                    {modalCh.isBlocked
+                      ? '0'
+                      : modalCh.effectiveBasePoints ?? modalCh.points}{' '}
+                    pikë
+                    {!modalCh.isBlocked && (modalCh.penaltyPoints ?? 0) > 0
+                      ? ` (-${modalCh.penaltyPoints} penalizim nga ${modalCh.points})`
+                      : ''}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setVerifyModalChallengeId(null)}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-900 px-2.5 py-1 rounded-lg border border-slate-200"
-                >
-                  ✕
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyModalChallengeId(null);
+                      openSiaModal(modalCh.slug);
+                    }}
+                    className="text-xs font-bold px-3 py-1 rounded-lg bg-emerald-50 text-[#007B3D] border border-emerald-200 hover:bg-[#007B3D] hover:text-white transition-colors"
+                  >
+                    🤖 Pyet Sia-n
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVerifyModalChallengeId(null)}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-900 px-2.5 py-1 rounded-lg border border-slate-200"
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
 
               {modalCh.description && (
@@ -1767,8 +2067,9 @@ export default function UserDashboard() {
 
       <SiaUserModal
         isOpen={siaModalOpen}
+        initialChallengeSlug={siaInitialSlug}
         onClose={() => setSiaModalOpen(false)}
-        onStatusLoaded={(st) => setSiaStatus(st)}
+        onStatusLoaded={handleSiaStatusLoaded}
       />
 
       <StudentUpdatesAndReportModal

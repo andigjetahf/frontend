@@ -34,6 +34,8 @@ export default function LeaderboardManagementModal({
     displayName: string;
     totalPoints?: number;
     submissionPoints?: number;
+    teamPoints?: number;
+    convertedPoints?: number;
     adjustmentPoints?: number;
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -107,7 +109,7 @@ export default function LeaderboardManagementModal({
                 >
                   {allUsers.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.displayName} (@{u.username}) · {u.totalPoints ?? 0} pts
+                      {u.displayName} (@{u.username}) · {u.totalPoints ?? 0} akt.
                     </option>
                   ))}
                 </select>
@@ -122,6 +124,8 @@ export default function LeaderboardManagementModal({
                         displayName: found.displayName,
                         totalPoints: found.totalPoints ?? 0,
                         submissionPoints: found.submissionPoints ?? found.totalPoints ?? 0,
+                        teamPoints: found.teamPoints ?? 0,
+                        convertedPoints: found.convertedPoints ?? 0,
                         adjustmentPoints: found.adjustmentPoints ?? 0,
                       });
                     }
@@ -166,7 +170,7 @@ export default function LeaderboardManagementModal({
                       'Të Zgjidhura',
                       'Pikë nga Sfidat',
                       'Rregullime / Shkelje',
-                      'Pikët Totale',
+                      'Pikët Historike',
                       'Veprime',
                     ].map((h) => (
                       <th
@@ -245,7 +249,13 @@ export default function LeaderboardManagementModal({
                             )}
                           </td>
                           <td className="px-4 py-3 text-sm font-extrabold text-[#007B3D] tabular-nums">
-                            {entry.totalPoints.toLocaleString()} pts
+                            <div>{entry.totalPoints.toLocaleString()} pts</div>
+                            {(entry.convertedPoints ?? 0) > 0 && (
+                              <div className="text-[10px] font-semibold text-slate-500">
+                                Aktive: {(entry.activePoints ?? 0).toLocaleString()} · Konv:{' '}
+                                {(entry.convertedPoints ?? 0).toLocaleString()}
+                              </div>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <button
@@ -255,8 +265,11 @@ export default function LeaderboardManagementModal({
                                   id: entry.userId,
                                   username: entry.username,
                                   displayName: entry.displayName,
-                                  totalPoints: entry.totalPoints,
-                                  submissionPoints: entry.submissionPoints ?? entry.totalPoints,
+                                  totalPoints: entry.activePoints ?? entry.totalPoints,
+                                  submissionPoints:
+                                    entry.submissionPoints ?? entry.activePoints ?? entry.totalPoints,
+                                  teamPoints: entry.teamPoints ?? 0,
+                                  convertedPoints: entry.convertedPoints ?? 0,
                                   adjustmentPoints: adj,
                                 })
                               }

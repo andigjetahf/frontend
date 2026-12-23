@@ -38,7 +38,7 @@ import type {
   PlatformBackupSnapshotInfo,
   PlatformRestoreResult,
 } from '@/types';
-import { enforceSameOriginOverHttps, resolveApiBaseUrl } from './apiBaseUrl';
+import { attachApiClientInterceptors, resolveApiBaseUrl } from './apiBaseUrl';
 
 export const backendApi = axios.create({
   baseURL: resolveApiBaseUrl(process.env.NEXT_PUBLIC_BACKEND_URL),
@@ -49,46 +49,7 @@ export const backendApi = axios.create({
   timeout: 20000,
 });
 
-// Attach JWT from localStorage and prevent Mixed Content over HTTPS
-backendApi.interceptors.request.use(
-  (config) => {
-    enforceSameOriginOverHttps(config);
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('ctf_token');
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-backendApi.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (
-      typeof window !== 'undefined' &&
-      axios.isAxiosError(error) &&
-      error.response?.status === 503 &&
-      (error.response.data as any)?.code === 'MAINTENANCE_MODE'
-    ) {
-      const payload = error.response.data as {
-        maintenanceEnabled?: boolean;
-        maintenanceMessage?: string;
-      };
-      window.dispatchEvent(
-        new CustomEvent('ctf:maintenance', {
-          detail: {
-            maintenanceEnabled: true,
-            maintenanceMessage: payload.maintenanceMessage ?? null,
-          },
-        })
-      );
-    }
-    return Promise.reject(error);
-  }
-);
+attachApiClientInterceptors(backendApi, 'Core Backend (CT 118)');
 
 // Sync user profile to backend after login
 export async function syncUser(user: User): Promise<User> {
@@ -560,7 +521,7 @@ export async function getAdminVerificationRequests(status = 'ALL'): Promise<{
 
 export async function approveVerificationRequest(
   id: string,
-  payload: { points?: number; reviewerNotes?: string } = {}
+  payload: { points?: number; reviewerNotes?: string; useGameTheory?: boolean } = {}
 ): Promise<{ success: boolean; message: string; pointsEarned?: number }> {
   const response = await backendApi.post<any>(
     `/api/admin/verification-requests/${encodeURIComponent(id)}/approve`,
@@ -594,6 +555,7 @@ export async function awardAdminSubmission(payload: {
   challengeId: string;
   points?: number;
   notes?: string;
+  useGameTheory?: boolean;
 }): Promise<{ success: boolean; message: string; pointsEarned?: number }> {
   const response = await backendApi.post<any>('/api/admin/submissions/award', payload);
   return response.data;
@@ -630,7 +592,14 @@ export async function adjustUserTotalPoints(
 ): Promise<{
   success: boolean;
   message: string;
-  totals?: { submissionPoints: number; adjustmentPoints: number; totalPoints: number };
+  totals?: {
+    submissionPoints: number;
+    teamPoints?: number;
+    adjustmentPoints: number;
+    historicalPoints?: number;
+    convertedPoints?: number;
+    totalPoints: number;
+  };
 }> {
   const response = await backendApi.post<any>(
     `/api/admin/users/${encodeURIComponent(userId)}/adjust-points`,
@@ -664,7 +633,12 @@ export async function getAdminChallengeBlocks(status = 'ALL'): Promise<{
 
 export async function unblockChallengeForUser(
   id: string,
-  payload: { penaltyPoints: number; reason?: string }
+  payload: {
+    action?: 'UNBLOCK' | 'KEEP_BLOCKED';
+    penaltyPoints?: number;
+    deductTotalPoints?: number;
+    reason?: string;
+  }
 ): Promise<{ success: boolean; message: string; item?: ChallengeBlockItem }> {
   const response = await backendApi.post<any>(
     `/api/admin/challenge-blocks/${encodeURIComponent(id)}/unblock`,
@@ -845,8 +819,23 @@ export async function sealTeamProjectVerdict(
 // ============================================================================
 
 export async function getPublicSystemStatus(): Promise<MaintenanceStatus> {
-  const response = await backendApi.get<MaintenanceStatus>('/api/system/status');
-  return response.data;
+  try {
+    const response = await backendApi.get<MaintenanceStatus>('/api/system/status');
+    return {
+      maintenanceEnabled: Boolean(response.data?.maintenanceEnabled),
+      maintenanceMessage: response.data?.maintenanceMessage ?? null,
+      updatedAt: response.data?.updatedAt ?? null,
+      serviceUnavailable: false,
+    };
+  } catch (error) {
+    const data = axios.isAxiosError(error) ? (error.response?.data as any) : null;
+    return {
+      maintenanceEnabled: Boolean(data?.maintenanceEnabled),
+      maintenanceMessage: data?.maintenanceMessage ?? null,
+      updatedAt: data?.updatedAt ?? null,
+      serviceUnavailable: true,
+    };
+  }
 }
 
 export async function getAdminMaintenance(): Promise<MaintenanceStatus> {
@@ -1055,6 +1044,7 @@ export async function restorePlatformTotal(payload: {
   dryRun?: boolean;
   restoreBank?: boolean;
   restoreSia?: boolean;
+  restoreLessons?: boolean;
 }): Promise<PlatformRestoreResult> {
   const response = await backendApi.post<PlatformRestoreResult>('/api/admin/restore', payload, {
     timeout: 120000,

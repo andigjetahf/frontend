@@ -224,6 +224,14 @@ export default function LoginPage() {
                     </p>
                   </div>
                 )}
+                {maintenanceStatus?.serviceUnavailable &&
+                  !maintenanceStatus?.maintenanceEnabled &&
+                  !errorStatus && (
+                    <div className="border border-orange-200 bg-orange-50 text-orange-800 text-xs rounded-xl px-4 py-3 leading-relaxed">
+                      Shërbimi qendror (Core Backend · CT 118) nuk po përgjigjet aktualisht.
+                      Kontrolloni gjendjen e kontejnerëve nëse hyrja ose paneli nuk ngarkohen.
+                    </div>
+                  )}
                 {successMsg && (
                   <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs rounded-xl px-4 py-3 font-medium">
                     ✓ {successMsg}
@@ -314,6 +322,14 @@ export default function LoginPage() {
                     </p>
                   </div>
                 )}
+                {maintenanceStatus?.serviceUnavailable &&
+                  !maintenanceStatus?.maintenanceEnabled &&
+                  !errorStatus && (
+                    <div className="border border-orange-200 bg-orange-50 text-orange-800 text-xs rounded-xl px-4 py-3 leading-relaxed">
+                      Shërbimi qendror (Core Backend · CT 118) nuk po përgjigjet aktualisht.
+                      Kontrolloni gjendjen e kontejnerëve nëse hyrja ose paneli nuk ngarkohen.
+                    </div>
+                  )}
                 {successMsg && (
                   <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs rounded-xl px-4 py-3 font-medium">
                     ✓ {successMsg}

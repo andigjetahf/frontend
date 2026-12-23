@@ -67,9 +67,11 @@ export default function VerificationScoringModal({
     }
   }, [isOpen, initialTab]);
 
-  // Unblock cheat-block dialog
+  // Unblock / Anti-Cheat decision dialog
   const [unblockTarget, setUnblockTarget] = useState<ChallengeBlockItem | null>(null);
-  const [unblockPenalty, setUnblockPenalty] = useState<number>(50);
+  const [unblockAction, setUnblockAction] = useState<'UNBLOCK' | 'KEEP_BLOCKED'>('UNBLOCK');
+  const [unblockPenalty, setUnblockPenalty] = useState<number>(0);
+  const [unblockTotalDeduct, setUnblockTotalDeduct] = useState<number>(0);
   const [unblockReason, setUnblockReason] = useState<string>('');
   const [unblockSaving, setUnblockSaving] = useState(false);
 
@@ -158,9 +160,11 @@ export default function VerificationScoringModal({
   const openUnblockModal = (item: ChallengeBlockItem) => {
     const basePts = item.challenge?.points ?? 500;
     const suggestedPenalty =
-      basePts > 0 ? Math.max(1, Math.min(basePts, Math.round(basePts * 0.25))) : 0;
+      basePts > 0 ? Math.min(basePts, Math.round(basePts * 0.25)) : 0;
     setUnblockTarget(item);
+    setUnblockAction('UNBLOCK');
     setUnblockPenalty(suggestedPenalty);
+    setUnblockTotalDeduct(0);
     setUnblockReason('');
     setError(null);
   };
@@ -172,14 +176,16 @@ export default function VerificationScoringModal({
     setError(null);
     try {
       const res = await unblockChallengeForUser(unblockTarget.id, {
-        penaltyPoints: unblockPenalty,
+        action: unblockAction,
+        penaltyPoints: unblockAction === 'UNBLOCK' ? unblockPenalty : 0,
+        deductTotalPoints: unblockTotalDeduct,
         reason: unblockReason.trim() || undefined,
       });
       setNotice(res.message);
       setUnblockTarget(null);
       onRefresh();
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Dështoi zhbllokimi i sfidës.');
+      setError(err?.response?.data?.error || 'Dështoi aplikimi i vendimit Anti-Cheat.');
     } finally {
       setUnblockSaving(false);
     }
@@ -198,10 +204,13 @@ export default function VerificationScoringModal({
     setReviewSaving(true);
     setError(null);
     try {
+      const suggestedPoints = reviewModal.item.suggestedGameTheoryPoints;
       const res =
         reviewModal.action === 'APPROVE'
           ? await approveVerificationRequest(reviewModal.item.id, {
               points: reviewPoints,
+              useGameTheory:
+                suggestedPoints !== undefined && reviewPoints === suggestedPoints,
               reviewerNotes: reviewNotes.trim() || undefined,
             })
           : await rejectVerificationRequest(reviewModal.item.id, {
@@ -610,6 +619,7 @@ export default function VerificationScoringModal({
                       ) : (
                         filteredSubmissions.map((sub) => {
                           const bd = sub.scoreBreakdown as any;
+                          const riskScore = Number(bd?.cheatRisk?.score ?? 0);
                           return (
                             <tr key={sub.id} className="hover:bg-slate-50 transition-colors">
                               <td className="px-4 py-3">
@@ -631,9 +641,25 @@ export default function VerificationScoringModal({
                                 )}
                               </td>
                               <td className="px-4 py-3">
-                                <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#005073] border border-sky-200">
-                                  {formatVerificationMethod(sub.verificationMethod)}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <span className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-[#005073] border border-sky-200">
+                                    {formatVerificationMethod(sub.verificationMethod)}
+                                  </span>
+                                  {riskScore >= 25 && (
+                                    <span
+                                      className={clsx(
+                                        'inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border',
+                                        riskScore >= 70
+                                          ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                          : riskScore >= 45
+                                          ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                          : 'bg-slate-100 text-slate-700 border-slate-300'
+                                      )}
+                                    >
+                                      ⚠ Risk {riskScore}/100
+                                    </span>
+                                  )}
+                                </div>
                                 {bd?.model === 'GAME_THEORY_DYNAMIC' && (
                                   <div className="text-[10px] text-slate-500 mt-1 space-y-0.5">
                                     <div>
@@ -642,7 +668,19 @@ export default function VerificationScoringModal({
                                         : `${bd.priorSolversCount} para tij`}{' '}
                                       · Tentativa: {Math.max(1, Number(bd.attemptsCount || 1))} ·
                                       Zgjatje: {bd.extensionsCount ?? 0}
+                                      {bd.guessFactor !== undefined && Number(bd.guessFactor) < 1
+                                        ? ` · Saktësia: ${Math.round(Number(bd.guessFactor) * 100)}%`
+                                        : ''}
+                                      {bd.adminOverridePoints != null
+                                        ? ` · Admin Override`
+                                        : ''}
                                     </div>
+                                    {Array.isArray(bd.cheatRisk?.signals) &&
+                                      bd.cheatRisk.signals.length > 0 && (
+                                        <div className="text-rose-700 font-semibold">
+                                          {bd.cheatRisk.signals.join(' · ')}
+                                        </div>
+                                      )}
                                   </div>
                                 )}
                               </td>
@@ -727,7 +765,9 @@ export default function VerificationScoringModal({
                   ))}
                 </div>
                 <span className="text-[11px] text-slate-500">
-                  Kur studenti dorëzon pa hapur sfidën, sfida bllokohet me 0 pikë derisa Admini ta zhbllokojë me penalizim.
+                  Kur studenti tenton mashtrim (Teoria e Lojërave CRITICAL, brute-force, dorëzim pa
+                  lab aktiv ose flag i studentit tjetër), sfida vuloset e BLLOKUAR dhe njoftimi
+                  ruhet këtu që Admini të vendosë kur dhe si të veprojë.
                 </span>
               </div>
 
@@ -824,7 +864,7 @@ export default function VerificationScoringModal({
                                     onClick={() => openUnblockModal(item)}
                                     className="text-[11px] font-bold px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-600 hover:text-white transition-colors whitespace-nowrap"
                                   >
-                                    🔓 Zhblloko me Penalizim
+                                    ⚖ Vendos / Zhblloko
                                   </button>
                                 ) : (
                                   <span className="text-[11px] text-slate-400 font-semibold">
@@ -1189,7 +1229,7 @@ export default function VerificationScoringModal({
         }}
       />
 
-      {/* Unblock Challenge with Penalty Dialog */}
+      {/* Admin Anti-Cheat Decision Modal */}
       {unblockTarget && (
         <div className="fixed inset-0 z-[70] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -1199,7 +1239,7 @@ export default function VerificationScoringModal({
             <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  🔓 Zhblloko Sfidën me Penalizim
+                  ⚖ Vendimi i Administratorit (Anti-Cheat)
                 </h3>
                 <p className="text-slate-500 mt-0.5">
                   Studenti: <strong>{unblockTarget.user?.displayName || unblockTarget.user?.username}</strong> ·{' '}
@@ -1219,6 +1259,39 @@ export default function VerificationScoringModal({
               {unblockTarget.reason}
             </div>
 
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1.5">
+                Zgjidhni veprimin për sfidën
+              </label>
+              {/* Admin chooses freely whether to unblock (0+ challenge penalty) or keep sealed, plus optional total points deduction */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUnblockAction('UNBLOCK')}
+                  className={clsx(
+                    'py-2 px-3 rounded-xl border font-bold text-center transition-colors',
+                    unblockAction === 'UNBLOCK'
+                      ? 'bg-[#007B3D] text-white border-[#007B3D]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  )}
+                >
+                  🔓 Zhblloko Sfidën
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setUnblockAction('KEEP_BLOCKED')}
+                  className={clsx(
+                    'py-2 px-3 rounded-xl border font-bold text-center transition-colors',
+                    unblockAction === 'KEEP_BLOCKED'
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  )}
+                >
+                  🚫 Lëre të Bllokuar
+                </button>
+              </div>
+            </div>
+
             {(() => {
               const origPts = unblockTarget.challenge?.points ?? 500;
               const prevPenalty = unblockTarget.penaltyPoints ?? 0;
@@ -1226,32 +1299,54 @@ export default function VerificationScoringModal({
               const nextBase = Math.max(0, origPts - nextTotalPenalty);
               return (
                 <>
+                  {unblockAction === 'UNBLOCK' && (
+                    <>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Heqje pikësh nga sfida (0 = pa penalizim te sfida · max{' '}
+                          {Math.max(0, origPts - prevPenalty)})
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, origPts - prevPenalty)}
+                          required
+                          value={unblockPenalty}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            setUnblockPenalty(isNaN(val) ? 0 : Math.max(0, val));
+                          }}
+                          className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-rose-700"
+                        />
+                      </div>
+
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1 text-emerald-950">
+                        <div className="font-bold">
+                          Pikët e reja bazë pas zhbllokimit: {nextBase} pikë (nga {origPts})
+                        </div>
+                        <div className="text-[11px] text-emerald-800">
+                          Kur studenti ta hapë dhe ta zgjidhë sfidën, mbi këto {nextBase} pikë do të
+                          llogaritet automatikisht Teoria e Lojërave.
+                        </div>
+                      </div>
+                    </>
+                  )}
+
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Penalizimi në pikë për këtë sfidë (hiqen nga {origPts} pikë) *
+                      Zbritje nga pikët totale të studentit (0 = mos hiq pikë totale)
                     </label>
                     <input
                       type="number"
-                      min={origPts > 0 ? 1 : 0}
-                      max={Math.max(0, origPts - prevPenalty)}
-                      required
-                      value={unblockPenalty}
+                      min={0}
+                      max={50000}
+                      value={unblockTotalDeduct}
                       onChange={(e) => {
                         const val = parseInt(e.target.value, 10);
-                        setUnblockPenalty(isNaN(val) ? 0 : Math.max(0, val));
+                        setUnblockTotalDeduct(isNaN(val) ? 0 : Math.max(0, val));
                       }}
                       className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-rose-700"
                     />
-                  </div>
-
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1 text-emerald-950">
-                    <div className="font-bold">
-                      Pikët e reja bazë pas zhbllokimit: {nextBase} pikë (nga {origPts})
-                    </div>
-                    <div className="text-[11px] text-emerald-800">
-                      Kur studenti ta hapë dhe ta zgjidhë sfidën, mbi këto {nextBase} pikë do të
-                      llogaritet automatikisht Teoria e Lojërave (tentativat, zgjatjet, zgjidhësit e mëparshëm).
-                    </div>
                   </div>
                 </>
               );
@@ -1263,7 +1358,7 @@ export default function VerificationScoringModal({
               </label>
               <input
                 type="text"
-                placeholder="p.sh. Paralajmërim i parë, zhbllokuar me -100 pikë"
+                placeholder="p.sh. Paralajmërim / Zhbllokuar pa penalizim / Zbritje pikësh"
                 value={unblockReason}
                 onChange={(e) => setUnblockReason(e.target.value)}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2"
@@ -1281,9 +1376,18 @@ export default function VerificationScoringModal({
               <button
                 type="submit"
                 disabled={unblockSaving}
-                className="px-4 py-2 bg-[#007B3D] hover:bg-[#006632] text-white font-bold rounded-xl disabled:opacity-50"
+                className={clsx(
+                  'px-4 py-2 text-white font-bold rounded-xl disabled:opacity-50',
+                  unblockAction === 'KEEP_BLOCKED'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-[#007B3D] hover:bg-[#006632]'
+                )}
               >
-                {unblockSaving ? 'Duke zhbllokuar...' : 'Zhblloko & Apliko Penalizimin'}
+                {unblockSaving
+                  ? 'Duke ruajtur...'
+                  : unblockAction === 'KEEP_BLOCKED'
+                  ? 'Konfirmo (Mbetet e Bllokuar)'
+                  : 'Konfirmo Zhbllokimin'}
               </button>
             </div>
           </form>

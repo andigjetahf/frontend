@@ -37,6 +37,7 @@ interface ChallengeManagementModalProps {
   isOpen: boolean;
   onClose: () => void;
   onChallengeCountChanged?: () => void;
+  onOpenSiaKnowledge?: (challengeSlug: string) => void;
 }
 
 interface ChallengeFormData {
@@ -267,7 +268,9 @@ function ChallengeFormFields({
                 className={clsx(inputCls, 'font-semibold')}
               >
                 <option value="AUTO">
-                  AUTO — Zgjidh automatikisht nyjen më të mirë (pms1 / pms2 / pms3)
+                  AUTO — Zgjidh automatikisht nyjen më të mirë (
+                  {liveNodes.length > 0 ? liveNodes.map((n) => n.id).join(' / ') : 'klasteri Proxmox'}
+                  )
                 </option>
                 {liveNodes.map((n) => {
                   const isOnline = n.status !== 'offline';
@@ -290,16 +293,80 @@ function ChallengeFormFields({
 
           {/* 3. Template ID OR Docker Image */}
           {formData.runtimeType === 'DOCKER' ? (
-            <div>
+            <div className="space-y-2">
               <label className="block font-semibold text-slate-700 mb-1">Docker Image *</label>
               <input
                 type="text"
                 required
-                placeholder="p.sh. bkimminich/juice-shop:v16.0.0"
+                placeholder="p.sh. jwt-casino:v1.0 ose bkimminich/juice-shop:v16.0.0"
                 value={formData.dockerImage}
                 onChange={(e) => setFormData({ ...formData, dockerImage: e.target.value })}
                 className={inputCls}
               />
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      name: prev.name || 'JWTCasino — Red Team (Scavenger Hunt)',
+                      slug: prev.slug || 'jwt-casino-red',
+                      description:
+                        prev.description ||
+                        'Eksploroni portalin e kazinosë me autentikim JWT (Red Team Scavenger Hunt) dhe merrni flag-un dinamik.',
+                      category: 'Web Security',
+                      difficulty: 'Medium',
+                      points: 500,
+                      targetTeam: 'RED',
+                      runtimeType: 'DOCKER',
+                      proxmoxNode: 'AUTO',
+                      connectionType: 'HTTP',
+                      dockerImage: 'jwt-casino:v1.0',
+                      internalPort: 3000,
+                      cpuCores: 1,
+                      ramMB: 512,
+                      diskGB: 8,
+                      verificationType: 'FLAG',
+                      dynamicFlag: true,
+                      flag: prev.flag || 'CTF{jwt_casino_red}',
+                    }))
+                  }
+                  className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-600 hover:text-white transition-colors"
+                >
+                  ⚡ Preset: JWTCasino Red
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      name: prev.name || 'JWTCasino — Blue Team (SOC Scavenger Hunt)',
+                      slug: prev.slug || 'jwt-casino-blue',
+                      description:
+                        prev.description ||
+                        'Hetoni incidentin e sigurisë në portalin SOC të JWTCasino (/soc) dhe verifikoni rregullat mbrojtëse për flag-un dinamik.',
+                      category: 'Web Security',
+                      difficulty: 'Medium',
+                      points: 500,
+                      targetTeam: 'BLUE',
+                      runtimeType: 'DOCKER',
+                      proxmoxNode: 'AUTO',
+                      connectionType: 'HTTP',
+                      dockerImage: 'jwt-casino:v1.0',
+                      internalPort: 3000,
+                      cpuCores: 1,
+                      ramMB: 512,
+                      diskGB: 8,
+                      verificationType: 'FLAG',
+                      dynamicFlag: true,
+                      flag: prev.flag || 'CTF{jwt_casino_blue}',
+                    }))
+                  }
+                  className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-sky-50 text-[#005073] border border-sky-200 hover:bg-[#005073] hover:text-white transition-colors"
+                >
+                  ⚡ Preset: JWTCasino Blue
+                </button>
+              </div>
             </div>
           ) : (
             <div className="md:col-span-2">
@@ -333,13 +400,21 @@ function ChallengeFormFields({
                     className={clsx(inputCls, 'font-bold font-mono')}
                   />
                   <select
-                    value={formData.templateNode || 'pms1'}
+                    value={formData.templateNode || liveNodes[0]?.id || 'pms1'}
                     onChange={(e) => setFormData({ ...formData, templateNode: e.target.value })}
                     className={inputCls}
                   >
-                    <option value="pms1">Burimi në pms1</option>
-                    <option value="pms2">Burimi në pms2</option>
-                    <option value="pms3">Burimi në pms3</option>
+                    {liveNodes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        Burimi në {n.id} ({n.status === 'offline' ? 'Offline' : 'Online'})
+                      </option>
+                    ))}
+                    {formData.templateNode &&
+                      !liveNodes.some((n) => n.id === formData.templateNode) && (
+                        <option value={formData.templateNode}>
+                          Burimi në {formData.templateNode}
+                        </option>
+                      )}
                   </select>
                 </div>
               ) : (
@@ -1117,6 +1192,7 @@ export default function ChallengeManagementModal({
   isOpen,
   onClose,
   onChallengeCountChanged,
+  onOpenSiaKnowledge,
 }: ChallengeManagementModalProps) {
   const [challenges, setChallenges] = useState<AdminChallenge[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1124,6 +1200,7 @@ export default function ChallengeManagementModal({
   const [search, setSearch] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ENABLED' | 'DISABLED'>('ALL');
+  const [teamFilter, setTeamFilter] = useState<'ALL' | 'PUBLIC' | TeamType>('ALL');
 
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingChallenge, setEditingChallenge] = useState<AdminChallenge | null>(null);
@@ -1145,6 +1222,7 @@ export default function ChallengeManagementModal({
   const [restorePreview, setRestorePreview] = useState<ChallengeRestoreResponse | null>(null);
   const [restoreErrors, setRestoreErrors] = useState<string[]>([]);
   const [restoreLoading, setRestoreLoading] = useState(false);
+  // Fallback cluster inventory shown only if CT 131 live discovery is offline; refreshed via getProxmox*() on open
   const [liveNodes, setLiveNodes] = useState<ProxmoxNode[]>([
     { id: 'pms1', name: 'pms1 (online)', status: 'online' },
     { id: 'pms2', name: 'pms2 (online)', status: 'online' },
@@ -1236,6 +1314,9 @@ export default function ChallengeManagementModal({
       const matchesDiff =
         difficultyFilter === 'ALL' ||
         c.difficulty.toLowerCase() === difficultyFilter.toLowerCase();
+      const matchesTeam =
+        teamFilter === 'ALL' ||
+        (teamFilter === 'PUBLIC' ? !c.targetTeam : c.targetTeam === teamFilter);
       const q = search.toLowerCase();
       const matchesSearch =
         !search ||
@@ -1243,14 +1324,16 @@ export default function ChallengeManagementModal({
         c.slug.toLowerCase().includes(q) ||
         c.category.toLowerCase().includes(q) ||
         c.difficulty.toLowerCase().includes(q) ||
+        (c.targetTeam && c.targetTeam.toLowerCase().includes(q)) ||
+        (c.dockerImage && c.dockerImage.toLowerCase().includes(q)) ||
         (c.proxmoxNode && c.proxmoxNode.toLowerCase().includes(q)) ||
         getSafeChallengeLinks(c.links).some(
           (l) => l.label.toLowerCase().includes(q) || l.url.toLowerCase().includes(q)
         ) ||
         c.description.toLowerCase().includes(q);
-      return matchesStatus && matchesDiff && matchesSearch;
+      return matchesStatus && matchesDiff && matchesTeam && matchesSearch;
     });
-  }, [challenges, statusFilter, difficultyFilter, search]);
+  }, [challenges, statusFilter, difficultyFilter, teamFilter, search]);
 
   const enabledCount = useMemo(
     () => challenges.filter((c) => c.isEnabled !== false).length,
@@ -1582,7 +1665,7 @@ export default function ChallengeManagementModal({
             <div>
               <h2 className="text-lg font-bold">Drejtoriumi i Sfidave &amp; Hardware Specs</h2>
               <p className="text-xs text-slate-300">
-                Përcakto llojin (CT/VM/Docker), nyjen (AUTO / pms1..pms3), Template ID, CPU/RAM/Disk &amp; Lidhjen
+                Përcakto llojin (CT/VM/Docker), nyjen (AUTO ose çdo nyje e klasterit), Template ID, CPU/RAM/Disk &amp; Lidhjen
               </p>
             </div>
           </div>
@@ -1645,6 +1728,29 @@ export default function ChallengeManagementModal({
                   )}
                 >
                   {st.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden flex-wrap">
+              {(
+                [
+                  { key: 'ALL', label: 'Ekipi: Të Gjitha' },
+                  { key: 'PUBLIC', label: 'Publike' },
+                  ...TEAM_ORDER.map((t) => ({ key: t, label: TEAM_META[t].shortLabel })),
+                ] as const
+              ).map((tm) => (
+                <button
+                  key={tm.key}
+                  onClick={() => setTeamFilter(tm.key)}
+                  className={clsx(
+                    'text-xs font-semibold px-3 py-1.5 transition-colors',
+                    teamFilter === tm.key
+                      ? 'bg-[#005073] text-white'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  )}
+                >
+                  {tm.label}
                 </button>
               ))}
             </div>
@@ -1939,6 +2045,16 @@ export default function ChallengeManagementModal({
                             >
                               Edito
                             </button>
+                            {onOpenSiaKnowledge && (
+                              <button
+                                type="button"
+                                title="Shto ose shiko njohuritë e Sia AI për këtë sfidë"
+                                onClick={() => onOpenSiaKnowledge(c.slug)}
+                                className="px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-[#007B3D] hover:bg-[#007B3D] hover:text-white font-semibold transition-colors whitespace-nowrap"
+                              >
+                                🤖 Sia
+                              </button>
+                            )}
                             <button
                               onClick={() => setDeletingChallenge(c)}
                               className="px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-semibold transition-colors"
@@ -2031,21 +2147,34 @@ export default function ChallengeManagementModal({
                 liveStorages={liveStorages}
                 onRefreshProxmox={fetchChallenges}
               />
-              <div className="flex items-center justify-end gap-3 pt-4 mt-5 border-t border-slate-200 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setEditingChallenge(null)}
-                  className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
-                >
-                  Anulo
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="px-5 py-2.5 bg-[#007B3D] hover:bg-[#006632] text-white font-bold rounded-xl disabled:opacity-50"
-                >
-                  {actionLoading ? 'Duke ruajtur...' : 'Ruaj Ndryshimet'}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-5 border-t border-slate-200 text-xs">
+                <div>
+                  {onOpenSiaKnowledge && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenSiaKnowledge(editingChallenge.slug)}
+                      className="px-4 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-[#007B3D] hover:bg-[#007B3D] hover:text-white font-bold transition-colors"
+                    >
+                      🤖 Menaxho Njohuritë e Sia-s
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingChallenge(null)}
+                    className="px-4 py-2 border border-slate-300 rounded-xl text-slate-700 font-semibold hover:bg-slate-50"
+                  >
+                    Anulo
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    className="px-5 py-2.5 bg-[#007B3D] hover:bg-[#006632] text-white font-bold rounded-xl disabled:opacity-50"
+                  >
+                    {actionLoading ? 'Duke ruajtur...' : 'Ruaj Ndryshimet'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

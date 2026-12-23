@@ -47,6 +47,7 @@ function isTokenExpired(payload: JwtPayload): boolean {
   return Date.now() >= payload.exp * 1000;
 }
 
+// Preserves the admin's original JWT across 2h CTFTester impersonation so exiting restores admin access.
 const ADMIN_BACKUP_TOKEN_KEY = 'ctf_admin_backup_token';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -88,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(newToken);
     setUser(decoded);
 
-    // Fire-and-forget: sync user profile to backend
+    // Fire-and-forget: upsert user record in PostgreSQL and pre-compute optimal Proxmox node placement
     syncUser({
       id: decoded.id,
       username: decoded.username,

@@ -15,8 +15,27 @@ const siaInternalUrl = (
   process.env.SIA_INTERNAL_URL || 'http://192.168.200.16:5070'
 ).replace(/\/+$/, '');
 
+const lessonsInternalUrl = (
+  process.env.LESSONS_INTERNAL_URL || 'http://192.168.200.22:5080'
+).replace(/\/+$/, '');
+
 const nextConfig = {
   output: 'standalone',
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+        ],
+      },
+    ];
+  },
   experimental: {
     // Allow up to 120s for proxied backend requests (e.g. Docker spawn / start)
     proxyTimeout: 120_000,
@@ -39,6 +58,10 @@ const nextConfig = {
       {
         source: '/api/sia/:path*',
         destination: `${siaInternalUrl}/api/sia/:path*`,
+      },
+      {
+        source: '/api/lessons/:path*',
+        destination: `${lessonsInternalUrl}/api/lessons/:path*`,
       },
       {
         source: '/api/:path*',

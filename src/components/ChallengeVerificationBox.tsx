@@ -11,6 +11,7 @@ import {
   submitChallengeFlag,
   submitChallengeManualReview,
 } from '@/lib/backendApi';
+import { safeHttpUrl } from '@/lib/challengeLinks';
 import {
   formatDateTimeShort,
   formatVerificationMethod,
@@ -98,6 +99,7 @@ export default function ChallengeVerificationBox({
       const msg = err?.response?.data?.message || err?.response?.data?.error || 'Dështoi verifikimi i flag-ut.';
       setFeedback({ type: 'error', text: msg });
       if (err?.response?.data?.blocked) {
+        // Refresh challenge catalog immediately so the card flips to "E Bllokuar (0 pikë)"
         onVerified?.();
       }
     } finally {
@@ -123,6 +125,10 @@ export default function ChallengeVerificationBox({
         err?.response?.data?.error ||
         'Kontrolli automatik dështoi. Provoni përsëri.';
       setFeedback({ type: 'error', text: msg });
+      if (err?.response?.data?.blocked) {
+        // Refresh challenge catalog immediately so the card flips to "E Bllokuar (0 pikë)"
+        onVerified?.();
+      }
     } finally {
       setCheckingAuto(false);
     }
@@ -153,6 +159,7 @@ export default function ChallengeVerificationBox({
         'Dështoi dërgimi i kërkesës për vlerësim.';
       setFeedback({ type: 'error', text: msg });
       if (err?.response?.data?.blocked) {
+        // Refresh challenge catalog immediately so the card flips to "E Bllokuar (0 pikë)"
         onVerified?.();
       }
     } finally {
@@ -206,6 +213,11 @@ export default function ChallengeVerificationBox({
               <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200">
                 Koha e shtuar: {bd.extensionsCount ?? 0}x (+{bd.extraMinutes ?? 0}m · {Math.round(bd.timeFactor * 100)}%)
               </span>
+              {bd.guessFactor !== undefined && Number(bd.guessFactor) < 1 && (
+                <span className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-800">
+                  Saktësia e Flag-ut: {Math.round(Number(bd.guessFactor) * 100)}%
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -231,7 +243,7 @@ export default function ChallengeVerificationBox({
         </div>
         <p className="text-xs text-rose-900 pl-8 leading-relaxed">
           {blockReason ||
-            'Kjo sfidë u dorëzua pa e hapur laboratorin në historik dhe u bllokua me 0 pikë. Vetëm administratori mund ta zhbllokojë duke aplikuar penalizim në pikë.'}
+            'Kjo sfidë u vulos si e bllokuar me 0 pikë nga sistemi Anti-Cheat. Administratori është njoftuar dhe vendos nëse dhe kur mund të zhbllokohet.'}
         </p>
       </div>
     );
@@ -381,16 +393,20 @@ export default function ChallengeVerificationBox({
               <div className="bg-white/80 border border-amber-200 rounded-lg p-2.5 text-slate-700 whitespace-pre-wrap">
                 {reviewRequest.notes}
               </div>
-              {reviewRequest.submissionUrl && (
-                <a
-                  href={reviewRequest.submissionUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#005073] hover:underline"
-                >
-                  Linku i dorëzuar ↗
-                </a>
-              )}
+              {(() => {
+                const safeSubmissionUrl = safeHttpUrl(reviewRequest.submissionUrl);
+                if (!safeSubmissionUrl) return null;
+                return (
+                  <a
+                    href={safeSubmissionUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#005073] hover:underline"
+                  >
+                    Linku i dorëzuar ↗
+                  </a>
+                );
+              })()}
             </div>
           ) : (
             <form onSubmit={handleManualSubmit} className="space-y-2.5">

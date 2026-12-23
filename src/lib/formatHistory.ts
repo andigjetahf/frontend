@@ -50,6 +50,7 @@ export function formatStopReason(reason?: string | null, status?: string): strin
     ADMIN_STOPPED: 'Ndaluar nga Admini',
     CHALLENGE_COMPLETED: 'Sfida u Përfundua (E Zgjidhur)',
     SUBMITTED_FOR_REVIEW: 'Dorëzuar për Vlerësim',
+    ANTICHEAT_BLOCKED: 'Bllokuar nga Anti-Cheat',
     TTL_EXPIRED: 'Skadoi Koha (TTL)',
     PROVISION_TIMEOUT: 'Timeout gjatë Klonimit',
     PROVISION_FAILED: 'Dështoi Krijimi',

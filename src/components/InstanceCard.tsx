@@ -14,6 +14,7 @@ interface Props {
   onStop: () => void;
   onExtend: () => void;
   onVerified?: () => void;
+  onAskSia?: () => void;
   stopping?: boolean;
   extending?: boolean;
 }
@@ -51,6 +52,7 @@ export default function InstanceCard({
   onStop,
   onExtend,
   onVerified,
+  onAskSia,
   stopping = false,
   extending = false,
 }: Props) {
@@ -131,6 +133,16 @@ export default function InstanceCard({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {onAskSia && (
+            <button
+              type="button"
+              onClick={onAskSia}
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-lg bg-[#049FD9] hover:bg-[#0284C7] text-white transition-colors shadow-sm"
+            >
+              <span>🤖</span>
+              <span>Pyet Sia-n</span>
+            </button>
+          )}
           <span className="font-mono text-xs text-sky-200 border border-sky-400/30 px-2.5 py-1 rounded-lg bg-sky-500/15">
             Tentativa #{instance.attemptNumber ?? 1}
           </span>
